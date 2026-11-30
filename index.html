@@ -26,10 +26,13 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="roleBadge" class="text-xs px-3 py-1.5 rounded-full bg-white/10 text-stone-200 font-medium border border-white/10">👀 Mode Lihat Saja</span>
+        <button id="btnAdminSettingsToggle" type="button" onclick="toggleAdminSettings()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-white/10 text-stone-200 hover:bg-white/20 border border-white/15 font-semibold transition">
+          ⚙️ Pengaturan
+        </button>
         <button id="btnAdminAuth" type="button" onclick="togglePinBox()" class="text-xs px-4 py-2 rounded-full bg-emerald-500 text-stone-950 font-bold hover:bg-emerald-400 transition">
           🔐 Masuk Bendahara
         </button>
-        <button id="btnAdminLogout" type="button" onclick="logoutAdmin()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-white/10 text-stone-200 hover:bg-white/20 border border-white/15 font-semibold transition">
+        <button id="btnAdminLogout" type="button" onclick="logoutAdmin()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 border border-rose-400/30 font-semibold transition">
           Keluar
         </button>
         <form id="pinLoginForm" onsubmit="submitPinLogin(event)" class="hidden flex items-center gap-1.5 bg-white/10 p-1 rounded-full border border-white/15">
@@ -39,6 +42,40 @@
         </form>
       </div>
     </header>
+
+    <!-- Panel Pengaturan Bendahara (Collapsible dari Header, Tidak Nyempil di Tab Piket) -->
+    <section id="adminSettingsPanel" class="hidden bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div>
+          <h2 class="text-sm font-extrabold text-stone-900">⚙️ Pengaturan Tarif, Rekening & PIN Bendahara</h2>
+          <p id="sheetInfoText" class="text-xs text-stone-500 mt-0.5">Mengecek koneksi Google Sheet...</p>
+        </div>
+        <button type="button" onclick="toggleAdminSettings()" class="text-xs px-2.5 py-1 rounded-lg border border-stone-200 text-stone-500 hover:bg-stone-50">Tutup ✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Tarif Iuran Bulanan (Rp)</label>
+          <div class="flex gap-1.5">
+            <input id="inputDuesAmount" type="number" min="1000" placeholder="80000" class="flex-1 min-w-0 px-3 py-2 text-sm font-bold rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="updateDuesAmount()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Simpan</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Nomor Rekening Bendahara</label>
+          <div class="flex gap-1.5">
+            <input id="inputPaymentInfo" type="text" placeholder="BCA 1234567890 a.n. Farros" class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="updatePaymentInfo()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Simpan</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Ganti PIN Bendahara</label>
+          <div class="flex gap-1.5">
+            <input id="inputNewAdminPin" type="password" placeholder="PIN baru (min. 4 digit)" class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="changeAdminPinUI()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Ubah</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Toast Notification -->
     <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white transition"></div>
@@ -257,25 +294,25 @@
             </div>
           </div>
 
-          <!-- Tombol Copy WA & Tambah Penghuni (Khusus Bendahara) -->
-          <div id="residentAdminToolbar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span class="text-xs font-bold text-stone-700">Kelola Daftar Penghuni Mes:</span>
-            <button type="button" onclick="copyWaReminder()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700">
+          <!-- Tombol Copy WA & Tambah Penghuni -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span class="text-xs font-bold text-stone-700">Daftar Penghuni Mes:</span>
+            <button type="button" onclick="copyWaReminder()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
               📲 Salin Pesan Tagihan WA
             </button>
           </div>
 
-          <!-- Form Tambah/Edit Penghuni (Khusus Bendahara) -->
-          <form id="residentForm" onsubmit="submitResident(event)" class="hidden grid grid-cols-1 sm:grid-cols-6 gap-2 p-3.5 rounded-xl bg-amber-50/60 border border-amber-200">
+          <!-- Form Tambah/Edit Penghuni (Khusus Bendahara - Bersih & Rapi) -->
+          <form id="residentForm" onsubmit="submitResident(event)" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200">
             <input type="hidden" id="editResId" value="" />
-            <input id="resName" type="text" placeholder="Nama penghuni baru..." required class="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none" />
-            <select id="resRoleType" class="px-2.5 py-2 text-xs font-semibold rounded-lg border border-stone-300 bg-white focus:outline-none">
+            <input id="resName" type="text" placeholder="Nama penghuni..." required class="sm:col-span-4 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500" />
+            <select id="resRoleType" class="sm:col-span-3 px-2.5 py-2 text-xs font-semibold rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500">
               <option value="EMPLOYEE">💼 Employee (Wajib Bayar)</option>
               <option value="MAGANG_FREE">🎓 Magang (Bebas Iuran)</option>
               <option value="MAGANG_PAID">🎓 Magang (Wajib Bayar)</option>
             </select>
-            <input id="resNote" type="text" placeholder="Kamar / Ket (opsional)" class="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none" />
-            <div class="flex gap-1.5">
+            <input id="resNote" type="text" placeholder="Kamar / Catatan (opsional)" class="sm:col-span-3 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500" />
+            <div class="sm:col-span-2 flex gap-1.5">
               <button id="btnSubmitRes" type="submit" class="flex-1 py-2 px-3 rounded-lg bg-stone-900 text-white text-xs font-bold hover:bg-stone-800">+ Tambah</button>
               <button id="btnCancelRes" type="button" onclick="cancelEditResident()" class="hidden py-2 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-600">Batal</button>
             </div>
@@ -339,38 +376,6 @@
           <!-- Footer Banner Rotasi -->
           <div id="piketFooterText" class="p-3 rounded-xl bg-stone-900 text-amber-300 text-center text-xs font-extrabold tracking-wide border border-amber-500/30">
             🔄 JADWAL BERPUTAR DARI WEEK 1 SAMPAI WEEK AKHIR, LALU REPEAT LAGI.
-          </div>
-        </section>
-
-        <!-- Pengaturan Bendahara (Tarif, Rekening, Koneksi Sheet) -->
-        <section id="adminSettingsPanel" class="hidden bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-4">
-          <div>
-            <h2 class="text-sm font-extrabold text-stone-900">⚙️ Pengaturan Tarif, Rekening & Database</h2>
-            <p id="sheetInfoText" class="text-xs text-stone-500 mt-0.5">Mengecek koneksi Google Sheet...</p>
-          </div>
-          <!--Pengaturan Tarif & Rekening dipindah langsung di sini agar 1 pintu, tanpa kotak "Hubungkan Sheet" yang duplikat-->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Tarif Iuran Bulanan per Orang (Rp)</label>
-              <div class="flex gap-2">
-                <input id="inputDuesAmount" type="number" min="1000" placeholder="80000" class="flex-1 px-3.5 py-2 text-sm font-bold rounded-xl border border-stone-200 bg-stone-50" />
-                <button type="button" onclick="updateDuesAmount()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Simpan Tarif</button>
-              </div>
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Info Nomor Rekening Bendahara</label>
-              <div class="flex gap-2">
-                <input id="inputPaymentInfo" type="text" placeholder="Contoh: BCA 1234567890 a.n. Falih" class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
-                <button type="button" onclick="updatePaymentInfo()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Simpan Rekening</button>
-              </div>
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Ganti PIN Bendahara (SHA-256)</label>
-              <div class="flex gap-2">
-                <input id="inputNewAdminPin" type="password" placeholder="PIN baru (min. 4 karakter)" class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
-                <button type="button" onclick="changeAdminPinUI()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Ganti PIN</button>
-              </div>
-            </div>
           </div>
         </section>
       </div>
@@ -534,6 +539,11 @@
       }
     }
 
+    function toggleAdminSettings() {
+      const panel = document.getElementById('adminSettingsPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
     function submitPinLogin(e) {
       e.preventDefault();
       const pin = document.getElementById('inputAdminPin').value.trim();
@@ -552,12 +562,11 @@
             document.getElementById('inputAdminPin').value = '';
             document.getElementById('pinLoginForm').classList.add('hidden');
             document.getElementById('btnAdminAuth').classList.add('hidden');
+            document.getElementById('btnAdminSettingsToggle').classList.remove('hidden');
             document.getElementById('btnAdminLogout').classList.remove('hidden');
             document.getElementById('roleBadge').textContent = '✍️ Mode Bendahara';
             document.getElementById('roleBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30';
-            document.getElementById('adminSettingsPanel').classList.remove('hidden');
             document.getElementById('adminPanel').classList.remove('hidden');
-            document.getElementById('residentAdminToolbar').classList.remove('hidden');
             document.getElementById('residentForm').classList.remove('hidden');
             document.getElementById('piketAdminBtns').classList.remove('hidden');
             renderDashboard();
@@ -578,13 +587,13 @@
       adminPin = null;
       cancelEditTrx();
       cancelEditResident();
+      document.getElementById('btnAdminSettingsToggle').classList.add('hidden');
       document.getElementById('btnAdminLogout').classList.add('hidden');
       document.getElementById('btnAdminAuth').classList.remove('hidden');
       document.getElementById('roleBadge').textContent = '👀 Mode Lihat Saja';
       document.getElementById('roleBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-white/10 text-stone-200 font-medium border border-white/10';
       document.getElementById('adminSettingsPanel').classList.add('hidden');
       document.getElementById('adminPanel').classList.add('hidden');
-      document.getElementById('residentAdminToolbar').classList.add('hidden');
       document.getElementById('residentForm').classList.add('hidden');
       document.getElementById('piketAdminBtns').classList.add('hidden');
       document.getElementById('thLedgerAction').classList.add('hidden');
@@ -825,7 +834,7 @@
       const colSpan = adminPin ? 6 : 5;
       document.getElementById('ledgerList').innerHTML = trxHtml || `<tr><td colspan="${colSpan}" class="py-10 text-center text-stone-400 text-xs">Belum ada catatan transaksi pada bulan ini.</td></tr>`;
 
-      // Daftar Penghuni (Lengkap dengan status Employee / Magang & pengaturan Wajib Bayar / Bebas Iuran)
+      // Daftar Penghuni (UI Rapi & Normal: Aksi Utama langsung terlihat, Pengaturan Penghuni di dalam panel "⚙️ Atur")
       const visibleRes = adminPin ? residents : activeResidentsList;
       const resHtml = visibleRes.map((r, idx) => {
         const isAktif = r.status === 'Aktif';
@@ -833,8 +842,8 @@
         const paid = dues.find(d => d.residentId === r.id && d.month === selectedMonth && d.status === 'Lunas');
 
         const roleBadgeHtml = meta.isMagang
-          ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold">🎓 Magang</span>`
-          : `<span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold">💼 Employee</span>`;
+          ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">🎓 Magang</span>`
+          : `<span class="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200 font-medium">💼 Employee</span>`;
 
         let statusBadgeHtml = '';
         if (isAktif) {
@@ -848,39 +857,51 @@
         }
 
         const subText = !meta.mustPay
-          ? `Anak Magang (Tidak wajib bayar iuran)${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
+          ? `Bebas iuran bulanan${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
           : (paid && paid.paidAt
-              ? `Dibayar tgl ${fmtShortDate(paid.paidAt)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
+              ? `Lunas tgl ${fmtShortDate(paid.paidAt)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
               : `Tagihan: ${fmtRp(duesAmount)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`);
 
         return `
-          <div class="py-3.5 flex flex-wrap items-center justify-between gap-2 ${!isAktif ? 'opacity-50' : ''}">
-            <div class="flex items-center gap-3">
-              <span class="w-7 h-7 rounded-full bg-stone-100 border border-stone-200 text-stone-600 text-xs font-bold inline-flex items-center justify-center">${idx + 1}</span>
-              <div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-bold text-stone-900">${escHtml(r.name)}</span>
-                  ${roleBadgeHtml}
-                  ${!isAktif ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 font-semibold">Sudah Keluar / Non-Aktif</span>' : ''}
+          <div class="py-3.5 ${!isAktif ? 'opacity-55' : ''}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <span class="w-7 h-7 rounded-full bg-stone-100 border border-stone-200 text-stone-600 text-xs font-bold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+                <div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-bold text-stone-900">${escHtml(r.name)}</span>
+                    ${roleBadgeHtml}
+                    ${!isAktif ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 font-semibold">Non-Aktif</span>' : ''}
+                  </div>
+                  <p class="text-xs text-stone-400 mt-0.5">${subText}</p>
                 </div>
-                <p class="text-xs text-stone-400 mt-0.5">${subText}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadgeHtml}
+                ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">Tandai Lunas</button>` : ''}
+                ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
+                ${adminPin ? `
+                  <button type="button" onclick="toggleResidentActionBox('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50" title="Atur Status Employee/Magang, Edit, atau Hapus">⚙️ Atur</button>
+                ` : ''}
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              ${statusBadgeHtml}
-              ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800">Tandai Lunas</button>` : ''}
-              ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
-              ${adminPin ? `
-                <select onchange="quickChangeRole('${escHtml(r.id)}', this.value)" class="text-xs px-2 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold focus:outline-none" title="Atur Status Employee / Magang & Iuran">
-                  <option value="EMPLOYEE" ${meta.roleType === 'EMPLOYEE' ? 'selected' : ''}>💼 Employee (Bayar)</option>
-                  <option value="MAGANG_FREE" ${meta.roleType === 'MAGANG_FREE' ? 'selected' : ''}>🎓 Magang (Bebas Iuran)</option>
-                  <option value="MAGANG_PAID" ${meta.roleType === 'MAGANG_PAID' ? 'selected' : ''}>🎓 Magang (Wajib Bayar)</option>
-                </select>
-                <button type="button" onclick="toggleResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
-                <button type="button" onclick="startEditResident('${escHtml(r.id)}')" title="Ubah Nama/Catatan" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100">✎</button>
-                <button type="button" onclick="deleteResident('${escHtml(r.id)}', '${escHtml(r.name)}')" title="Hapus Penghuni" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200">&times;</button>
-              ` : ''}
-            </div>
+            ${adminPin ? `
+              <div id="resActionBox_${escHtml(r.id)}" class="hidden mt-2.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[11px] font-semibold text-stone-500">Status & Tagihan:</span>
+                  <select onchange="quickChangeRole('${escHtml(r.id)}', this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-800 font-semibold focus:outline-none">
+                    <option value="EMPLOYEE" ${meta.roleType === 'EMPLOYEE' ? 'selected' : ''}>💼 Employee (Wajib Bayar)</option>
+                    <option value="MAGANG_FREE" ${meta.roleType === 'MAGANG_FREE' ? 'selected' : ''}>🎓 Magang (Bebas Iuran)</option>
+                    <option value="MAGANG_PAID" ${meta.roleType === 'MAGANG_PAID' ? 'selected' : ''}>🎓 Magang (Wajib Bayar)</option>
+                  </select>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="startEditResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">✎ Ubah Nama/Ket</button>
+                  <button type="button" onclick="toggleResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
+                  <button type="button" onclick="deleteResident('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50">Hapus</button>
+                </div>
+              </div>
+            ` : ''}
           </div>`;
       }).join('');
       document.getElementById('residentsList').innerHTML = resHtml || '<p class="py-6 text-center text-stone-400 text-xs">Belum ada daftar penghuni aktif.</p>';
@@ -889,9 +910,23 @@
       const activeNames = activeResidentsList.map(r => r.name);
       const schedules = buildOrLoadRotgPiket(activeNames);
       const totalWeeks = schedules.length;
-      const isOdd = activeNames.length % 2 === 1 && activeNames.length >= 3;
+      const allScheduledNames = [];
+      schedules.forEach(s => {
+        String(s.assignees || '').split(',').map(x => x.trim()).filter(Boolean).forEach(n => {
+          if (!allScheduledNames.some(existing => existing.toLowerCase() === n.toLowerCase())) {
+            allScheduledNames.push(n);
+          }
+        });
+      });
+      const swapCandidateNames = [...allScheduledNames];
+      activeNames.forEach(n => {
+        if (!swapCandidateNames.some(existing => existing.toLowerCase() === n.toLowerCase())) {
+          swapCandidateNames.push(n);
+        }
+      });
+      const hasThreePersonTeam = schedules.some(s => String(s.assignees || '').split(',').filter(Boolean).length >= 3);
       document.getElementById('piketStatsText').textContent =
-        `📊 ${activeNames.length} Penghuni Aktif ➔ Dibagi menjadi ${totalWeeks} Tim (WEEK 1 – WEEK ${totalWeeks})${isOdd ? ' • Karena ganjil, 1 tim berisi 3 orang' : ' • Masing-masing 2 orang'}`;
+        `📊 ${totalWeeks} Tim Piket (WEEK 1 – WEEK ${totalWeeks}) • Total ${allScheduledNames.length} Petugas Terjadwal${hasThreePersonTeam ? ' (Termasuk tim 3 orang)' : ' (2 orang per tim)'}`;
       document.getElementById('piketFooterText').textContent =
         `🔄 JADWAL BERPUTAR DARI WEEK 1 SAMPAI WEEK ${totalWeeks}, LALU REPEAT LAGI.`;
 
@@ -899,9 +934,9 @@
         const isDone = item.status === 'Selesai';
         const members = String(item.assignees || '').split(',').map(s => s.trim()).filter(Boolean);
         const membersGridHtml = members.map(m => `
-          <div class="flex-1 min-w-[90px] flex flex-col items-center justify-center py-2 px-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-center">
-            <span class="text-base leading-none mb-1">👤</span>
-            <span class="text-xs sm:text-sm font-extrabold text-stone-900">${escHtml(m)}</span>
+          <div class="flex-1 min-w-[110px] flex items-center gap-2 py-2 px-3 rounded-xl bg-stone-50 border border-stone-200/80">
+            <span class="w-6 h-6 rounded-full bg-amber-100 text-amber-800 text-xs font-bold inline-flex items-center justify-center shrink-0">👤</span>
+            <span class="text-xs sm:text-sm font-extrabold text-stone-900 truncate">${escHtml(m)}</span>
           </div>
         `).join('');
 
@@ -930,41 +965,44 @@
                       ${isDone ? '✅ Selesai' : '⏳ Giliran'}
                     </span>
                     ${adminPin ? `
-                      <button type="button" onclick="toggleWeekEditBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50" title="Ganti / Tambah Nama Anggota Tim">✎ Edit Tim</button>
-                      <button type="button" onclick="toggleWeekDayBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">📅 Hari</button>
-                      <button type="button" onclick="toggleWeekSwapBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">🔄 Tukar</button>
                       <button type="button" onclick="toggleWeekStatus(${idx})" class="text-[11px] px-2.5 py-1 rounded-lg ${isDone ? 'border border-stone-300 bg-white text-stone-700' : 'bg-emerald-600 text-white'} font-bold">
                         ${isDone ? 'Reset' : '✓ Selesai'}
                       </button>
-                      <button type="button" onclick="deletePiketWeek(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-rose-200 text-rose-600 bg-white font-bold hover:bg-rose-50" title="Hapus Week Ini">&times;</button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'edit')" class="text-[11px] px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-50">✎ Edit Tim</button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'swap')" class="text-[11px] px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-50">🔄 Tukar</button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'day')" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50">📅 Hari</button>
                     ` : ''}
                   </div>
                 </div>
 
-                <!-- Inline Edit / Ganti Nama Petugas Tim -->
-                <div id="weekEditBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
-                  <span class="text-xs text-stone-500">Petugas WEEK ${idx + 1} (pisahkan koma):</span>
-                  <input id="weekEditInput_${idx}" type="text" value="${escHtml(item.assignees)}" placeholder="Contoh: Azzam, Topan" class="flex-1 min-w-[160px] px-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-white" />
-                  <button type="button" onclick="saveWeekMembers(${idx})" class="px-3 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan Tim</button>
+                <!-- Inline Edit / Ganti Nama Petugas Tim & Hapus Week -->
+                <div id="weekEditBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-stone-600">Anggota WEEK ${idx + 1} (pisahkan koma):</span>
+                    <input id="weekEditInput_${idx}" type="text" value="${escHtml(item.assignees)}" placeholder="Contoh: Azzam, Topan" class="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" />
+                    <button type="button" onclick="saveWeekMembers(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan</button>
+                    <button type="button" onclick="deletePiketWeek(${idx})" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-600 bg-white hover:bg-rose-50">Hapus Week</button>
+                  </div>
                 </div>
 
                 <!-- Inline Ganti Hari Kesepakatan Tim (Aturan #1) -->
-                <div id="weekDayBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
-                  <span class="text-xs text-stone-500">Kesepakatan hari WEEK ${idx + 1}:</span>
-                  <input id="weekDayInput_${idx}" type="text" value="${escHtml(item.day || 'Minggu')}" placeholder="Minggu / Jumat Malam" class="px-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-white" />
-                  <button type="button" onclick="saveWeekDay(${idx})" class="px-3 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan</button>
+                <div id="weekDayBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-semibold text-stone-600">Hari piket WEEK ${idx + 1}:</span>
+                  <input id="weekDayInput_${idx}" type="text" value="${escHtml(item.day || 'Minggu')}" placeholder="Minggu / Sabtu / Jumat Malam" class="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" />
+                  <button type="button" onclick="saveWeekDay(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan Hari</button>
                 </div>
 
                 <!-- Inline Tukar Jadwal & Kabari Grup (Aturan #4 & #5) -->
-                <div id="weekSwapBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
-                  <select id="weekSwapOld_${idx}" class="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white">
+                <div id="weekSwapBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-semibold text-stone-600">Tukar:</span>
+                  <select id="weekSwapOld_${idx}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 bg-white">
                     ${members.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
                   </select>
-                  <span class="text-xs text-stone-400">tukar dgn</span>
-                  <select id="weekSwapNew_${idx}" class="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white">
-                    ${activeNames.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
+                  <span class="text-xs text-stone-400">⇄</span>
+                  <select id="weekSwapNew_${idx}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 bg-white">
+                    ${swapCandidateNames.filter(n => !members.some(m => m.toLowerCase() === n.toLowerCase())).map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
                   </select>
-                  <button type="button" onclick="saveWeekSwap(${idx})" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Tukar & Salin Info Grup</button>
+                  <button type="button" onclick="saveWeekSwap(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Tukar & Salin WA</button>
                 </div>
               </div>
             </div>
@@ -1041,6 +1079,14 @@
       });
     }
 
+    function toggleResidentActionBox(id) {
+      const target = document.getElementById(`resActionBox_${id}`);
+      if (!target) return;
+      const wasHidden = target.classList.contains('hidden');
+      document.querySelectorAll('[id^="resActionBox_"]').forEach(el => el.classList.add('hidden'));
+      if (wasHidden) target.classList.remove('hidden');
+    }
+
     function startEditResident(id) {
       const r = (appData?.residents || []).find(x => x.id === id);
       if (!r) return;
@@ -1051,6 +1097,7 @@
       document.getElementById('resNote').value = meta.cleanNote || '';
       document.getElementById('btnSubmitRes').textContent = 'Simpan';
       document.getElementById('btnCancelRes').classList.remove('hidden');
+      document.getElementById('residentForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
       document.getElementById('resName').focus();
     }
 
@@ -1260,8 +1307,18 @@
       );
     }
 
-    function toggleWeekEditBox(idx) {
-      document.getElementById(`weekEditBox_${idx}`)?.classList.toggle('hidden');
+    function openWeekPanel(idx, mode) {
+      const map = {
+        edit: `weekEditBox_${idx}`,
+        day: `weekDayBox_${idx}`,
+        swap: `weekSwapBox_${idx}`,
+      };
+      const targetId = map[mode];
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return;
+      const wasHidden = targetEl.classList.contains('hidden');
+      Object.values(map).forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      if (wasHidden) targetEl.classList.remove('hidden');
     }
 
     function saveWeekMembers(idx) {
@@ -1335,14 +1392,6 @@
         { schedules: currentMonthlySchedules },
         'Jadwal Piket diatur sesuai Poster ROTG (WEEK 1 – WEEK 6)!'
       );
-    }
-
-    function toggleWeekDayBox(idx) {
-      document.getElementById(`weekDayBox_${idx}`)?.classList.toggle('hidden');
-    }
-
-    function toggleWeekSwapBox(idx) {
-      document.getElementById(`weekSwapBox_${idx}`)?.classList.toggle('hidden');
     }
 
     function saveWeekDay(idx) {
