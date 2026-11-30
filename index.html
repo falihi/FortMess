@@ -295,8 +295,14 @@
               <p id="piketStatsText" class="text-xs text-stone-500">Setiap minggu bertugas 2 orang (jika ganjil, 1 tim berisi 3 orang)</p>
             </div>
             <div id="piketAdminBtns" class="hidden flex flex-wrap items-center gap-2">
-              <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-4 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
-                🎲 Acak Ulang Tim Piket
+              <button type="button" onclick="addPiketWeek()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
+                + Tambah Week
+              </button>
+              <button type="button" onclick="setPosterDefaultPiket()" class="text-xs px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-50 shadow-sm">
+                📋 Set Sesuai Poster (Week 1–6)
+              </button>
+              <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-3.5 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
+                🎲 Bagi Otomatis dari Penghuni Aktif
               </button>
             </div>
           </div>
@@ -912,13 +918,22 @@
                       ${isDone ? '✅ Selesai' : '⏳ Giliran'}
                     </span>
                     ${adminPin ? `
+                      <button type="button" onclick="toggleWeekEditBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50" title="Ganti / Tambah Nama Anggota Tim">✎ Edit Tim</button>
                       <button type="button" onclick="toggleWeekDayBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">📅 Hari</button>
                       <button type="button" onclick="toggleWeekSwapBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">🔄 Tukar</button>
                       <button type="button" onclick="toggleWeekStatus(${idx})" class="text-[11px] px-2.5 py-1 rounded-lg ${isDone ? 'border border-stone-300 bg-white text-stone-700' : 'bg-emerald-600 text-white'} font-bold">
                         ${isDone ? 'Reset' : '✓ Selesai'}
                       </button>
+                      <button type="button" onclick="deletePiketWeek(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-rose-200 text-rose-600 bg-white font-bold hover:bg-rose-50" title="Hapus Week Ini">&times;</button>
                     ` : ''}
                   </div>
+                </div>
+
+                <!-- Inline Edit / Ganti Nama Petugas Tim -->
+                <div id="weekEditBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
+                  <span class="text-xs text-stone-500">Petugas WEEK ${idx + 1} (pisahkan koma):</span>
+                  <input id="weekEditInput_${idx}" type="text" value="${escHtml(item.assignees)}" placeholder="Contoh: Azzam, Topan" class="flex-1 min-w-[160px] px-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-white" />
+                  <button type="button" onclick="saveWeekMembers(${idx})" class="px-3 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan Tim</button>
                 </div>
 
                 <!-- Inline Ganti Hari Kesepakatan Tim (Aturan #1) -->
@@ -1221,6 +1236,83 @@
         'saveMonthlyPiket',
         { schedules: currentMonthlySchedules },
         `Jadwal ${currentMonthlySchedules.length} Tim (WEEK 1 – WEEK ${currentMonthlySchedules.length}) berhasil diacak!`
+      );
+    }
+
+    function toggleWeekEditBox(idx) {
+      document.getElementById(`weekEditBox_${idx}`)?.classList.toggle('hidden');
+    }
+
+    function saveWeekMembers(idx) {
+      const item = currentMonthlySchedules[idx];
+      if (!item) return;
+      const raw = document.getElementById(`weekEditInput_${idx}`)?.value || '';
+      const members = raw.split(',').map(s => s.trim()).filter(Boolean);
+      if (members.length === 0) return showToast('Masukkan minimal 1 nama petugas', true);
+      item.assignees = members.join(', ');
+      item.note = members.length === 3 ? 'Tim 3 orang (jumlah ganjil)' : '';
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `Anggota ${item.weekLabel} diperbarui menjadi: ${item.assignees}`
+      );
+    }
+
+    function addPiketWeek() {
+      const nextNum = currentMonthlySchedules.length + 1;
+      currentMonthlySchedules.push({
+        week: `WEEK ${nextNum}`,
+        weekLabel: `WEEK ${nextNum}`,
+        day: 'Minggu',
+        assignees: 'Petugas 1, Petugas 2',
+        status: 'Terjadwal',
+        note: 'Klik Edit Tim untuk ganti nama',
+      });
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `WEEK ${nextNum} ditambahkan! Klik "✎ Edit Tim" untuk mengisi nama.`
+      );
+    }
+
+    function deletePiketWeek(idx) {
+      if (currentMonthlySchedules.length <= 1) return showToast('Minimal harus ada 1 Week piket', true);
+      const removed = currentMonthlySchedules[idx];
+      currentMonthlySchedules.splice(idx, 1);
+      // Urutkan ulang nomor WEEK 1..N
+      currentMonthlySchedules = currentMonthlySchedules.map((s, i) => ({
+        ...s,
+        week: `WEEK ${i + 1}`,
+        weekLabel: `WEEK ${i + 1}`,
+      }));
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `${removed.weekLabel} dihapus & urutan Week disesuaikan`
+      );
+    }
+
+    function setPosterDefaultPiket() {
+      const posterTeams = [
+        ['Azzam', 'Topan'],
+        ['Toriq', 'Firmansah'],
+        ['Achdi', 'Rafli'],
+        ['Falih', 'Dimas'],
+        ['Diki', 'Farros'],
+        ['Noviar', 'Anton'],
+      ];
+      currentMonthlySchedules = posterTeams.map((pair, i) => ({
+        week: `WEEK ${i + 1}`,
+        weekLabel: `WEEK ${i + 1}`,
+        day: 'Minggu',
+        assignees: pair.join(', '),
+        status: 'Terjadwal',
+        note: 'Sesuai Poster ROTG Mess Putra',
+      }));
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        'Jadwal Piket diatur sesuai Poster ROTG (WEEK 1 – WEEK 6)!'
       );
     }
 
