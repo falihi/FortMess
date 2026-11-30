@@ -311,6 +311,63 @@ function doPost(e) {
 function handleAction(payload) {
   const { action, pin, data } = payload || {};
   const cache = CacheService.getScriptCache();
+
+  // Patrick Collison Self-Service Flow: Penghuni dapat mengirim foto bukti transfer mandiri tanpa PIN Bendahara
+  // (Status menjadi "Menunggu Verifikasi", saldo Buku_Kas belum bertambah sampai Bendahara klik "Terima & Lunas")
+  if (action === 'submitDuesProof') {
+    const lock = LockService.getScriptLock();
+    try {
+      lock.waitLock(10000);
+      const ss = getSpreadsheet_();
+      if (!ss.getSheetByName(SHEET_NAMES.LEDGER)) ensureSheets_(ss);
+      const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
+      const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
+      const { residentId, monthYear, proof } = data || {};
+      const cleanMonth = String(monthYear || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(cleanMonth)) {
+        return { ok: false, error: 'Periode bulan iuran tidak valid.' };
+      }
+      if (!proof || !proof.base64) {
+        return { ok: false, error: 'Silakan pilih foto screenshot bukti transfer terlebih dahulu.' };
+      }
+
+      const rRows = resSheet.getDataRange().getValues();
+      const foundRes = rRows.slice(1).find(r => String(r[0]) === String(residentId));
+      if (!foundRes) return { ok: false, error: 'Data penghuni tidak ditemukan.' };
+      const residentName = String(foundRes[1] || '').trim();
+      if (/^\[MAGANG_FREE\]/i.test(String(foundRes[4] || ''))) {
+        return { ok: false, error: `${residentName} berstatus Bebas Iuran.` };
+      }
+
+      const today = todayJakarta_();
+      const payAmount = getDuesAmount_();
+      const dRows = duesSheet.getDataRange().getValues();
+      for (let i = 1; i < dRows.length; i++) {
+        if (String(dRows[i][0]) === String(residentId) && fmtMonth_(dRows[i][2]) === cleanMonth) {
+          if (dRows[i][4] === 'Lunas') {
+            return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah berstatus Lunas.` };
+          }
+          // Jika sudah ada baris Menunggu Verifikasi sebelumnya, timpa fotonya
+          const oldMeta = String(dRows[i][6] || '');
+          if (oldMeta.startsWith('PENDING|')) {
+            trashDriveFileByUrl_(oldMeta.slice(8));
+          }
+          const proofUrl = uploadProofImage_(proof, today);
+          duesSheet.getRange(i + 1, 4, 1, 4).setValues([[payAmount, 'Menunggu Verifikasi', today, `PENDING|${proofUrl}`]]);
+          logAudit(residentName, 'SUBMIT_DUES_PROOF', `Upload ulang bukti transfer ${cleanMonth}`);
+          return { ok: true, data: getDashboardData() };
+        }
+      }
+
+      const proofUrl = uploadProofImage_(proof, today);
+      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Menunggu Verifikasi', today, `PENDING|${proofUrl}`]);
+      logAudit(residentName, 'SUBMIT_DUES_PROOF', `Kirim bukti transfer mandiri ${cleanMonth}`);
+      return { ok: true, data: getDashboardData() };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   const failKey = 'PIN_FAIL_COUNT';
   const fails = Number(cache.get(failKey) || 0);
   if (!verifyAdmin_(pin)) {
@@ -651,23 +708,42 @@ function handleAction(payload) {
       }
 
       const payAmount = Number(amount) || getDuesAmount_();
+      const today = todayJakarta_();
+      let pendingRowIdx = -1;
+      let existingPendingProofUrl = '';
 
       for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === cleanMonth && rows[i][4] === 'Lunas') {
-          return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah tercatat Lunas.` };
+        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === cleanMonth) {
+          if (rows[i][4] === 'Lunas' && !data.onlyAttachProof) {
+            return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah tercatat Lunas.` };
+          }
+          pendingRowIdx = i + 1;
+          const metaCol = String(rows[i][6] || '');
+          if (metaCol.startsWith('PENDING|')) {
+            existingPendingProofUrl = metaCol.slice(8);
+          }
+          break;
         }
       }
 
-      const today = todayJakarta_();
-      const proofUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, today) : '';
-      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', today, actor]);
+      const uploadedUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, today) : '';
+      if (uploadedUrl && existingPendingProofUrl) {
+        trashDriveFileByUrl_(existingPendingProofUrl);
+      }
+      const proofUrl = uploadedUrl || existingPendingProofUrl;
+
+      if (pendingRowIdx !== -1) {
+        duesSheet.getRange(pendingRowIdx, 4, 1, 4).setValues([[payAmount, 'Lunas', today, actor]]);
+      } else {
+        duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', today, actor]);
+      }
 
       const trxId = `IUR-${residentId}-${cleanMonth}`;
       // Cegah duplikasi baris Buku_Kas jika ID transaksi sudah pernah ada
       const lRows = ledgerSheet.getDataRange().getValues();
       const existingTrxIdx = lRows.findIndex((r, idx) => idx >= 1 && String(r[0]).toLowerCase() === trxId.toLowerCase());
       if (existingTrxIdx !== -1) {
-        if (proofUrl && lRows[existingTrxIdx][8]) {
+        if (proofUrl && lRows[existingTrxIdx][8] && lRows[existingTrxIdx][8] !== proofUrl) {
           trashDriveFileByUrl_(lRows[existingTrxIdx][8]);
         }
         ledgerSheet.getRange(existingTrxIdx + 1, 2, 1, 8).setValues([[
@@ -707,6 +783,10 @@ function handleAction(payload) {
       // Hapus seluruh baris jika sempat ada duplikat di Matriks_Iuran atau Buku_Kas
       for (let i = dRows.length - 1; i >= 1; i--) {
         if (String(dRows[i][0]) === String(residentId) && fmtMonth_(dRows[i][2]) === monthYear) {
+          const metaCol = String(dRows[i][6] || '');
+          if (metaCol.startsWith('PENDING|')) {
+            trashDriveFileByUrl_(metaCol.slice(8));
+          }
           duesSheet.deleteRow(i + 1);
           found = true;
         }
@@ -906,14 +986,19 @@ function getDashboardData() {
       note: String(r[4] || ''),
     }));
 
-    const dues = duesRows.slice(1).filter(r => r[0]).map(r => ({
-      residentId: String(r[0]),
-      name: String(r[1] || ''),
-      month: fmtMonth_(r[2]),
-      amount: Number(r[3]) || 0,
-      status: String(r[4] || ''),
-      paidAt: fmtDate_(r[5]),
-    }));
+    const dues = duesRows.slice(1).filter(r => r[0]).map(r => {
+      const metaCol = String(r[6] || '');
+      const pendingProofUrl = metaCol.startsWith('PENDING|') ? metaCol.slice(8) : '';
+      return {
+        residentId: String(r[0]),
+        name: String(r[1] || ''),
+        month: fmtMonth_(r[2]),
+        amount: Number(r[3]) || 0,
+        status: String(r[4] || ''),
+        paidAt: fmtDate_(r[5]),
+        proofUrl: pendingProofUrl,
+      };
+    });
 
     let totalIncome = 0;
     let totalExpense = 0;
