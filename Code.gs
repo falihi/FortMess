@@ -488,6 +488,9 @@ function handleAction(payload) {
     }
 
     if (action === 'addTransaction') {
+      if (String(data.category || '').trim().toLowerCase() === 'iuran bulanan') {
+        return { ok: false, error: 'Untuk mencatat Iuran Bulanan, silakan klik tombol "Tandai Lunas" di tab Cek Iuran.' };
+      }
       const sheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
       const id = 'TRX-' + Date.now().toString().slice(-6);
       const qty = data.qty !== '' && data.qty != null ? Math.max(Number(data.qty) || 1, 1) : '';
@@ -513,7 +516,10 @@ function handleAction(payload) {
     }
 
     if (action === 'updateTransaction') {
-      if (String(data.id || '').toUpperCase().startsWith('IUR-')) {
+      if (
+        String(data.id || '').toUpperCase().startsWith('IUR-') ||
+        String(data.category || '').trim().toLowerCase() === 'iuran bulanan'
+      ) {
         return { ok: false, error: 'Transaksi Iuran Bulanan dikelola otomatis dari tab Cek Iuran (Tandai Lunas / Batal Lunas).' };
       }
       const sheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
@@ -592,20 +598,39 @@ function handleAction(payload) {
     if (action === 'markDuesPaid') {
       const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
       const ledgerSheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
+      const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = duesSheet.getDataRange().getValues();
-      const { residentId, residentName, monthYear, amount } = data;
+      const { residentId, monthYear, amount } = data;
+      const cleanMonth = String(monthYear || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(cleanMonth)) {
+        return { ok: false, error: 'Periode bulan iuran tidak valid (format wajib YYYY-MM).' };
+      }
+
+      // Ambil nama kanonikal & cek status Magang Bebas Iuran langsung dari Master_Penghuni
+      let residentName = String(data.residentName || residentId || '').trim();
+      if (resSheet && resSheet.getLastRow() >= 2) {
+        const rRows = resSheet.getDataRange().getValues();
+        const foundRes = rRows.slice(1).find(r => String(r[0]) === String(residentId));
+        if (!foundRes) return { ok: false, error: 'Data penghuni tidak ditemukan di Master_Penghuni.' };
+        residentName = String(foundRes[1] || residentName).trim();
+        const noteStr = String(foundRes[4] || '');
+        if (/^\[MAGANG_FREE\]/i.test(noteStr)) {
+          return { ok: false, error: `${residentName} berstatus Magang (Bebas Iuran) sehingga tidak memiliki tagihan.` };
+        }
+      }
+
       const payAmount = Number(amount) || getDuesAmount_();
 
       for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === monthYear && rows[i][4] === 'Lunas') {
-          return { ok: false, error: `Iuran ${residentName} bulan ${monthYear} sudah tercatat Lunas.` };
+        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === cleanMonth && rows[i][4] === 'Lunas') {
+          return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah tercatat Lunas.` };
         }
       }
 
       const today = todayJakarta_();
-      duesSheet.appendRow([residentId, residentName, String(monthYear), payAmount, 'Lunas', today, actor]);
+      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', today, actor]);
 
-      const trxId = `IUR-${residentId}-${monthYear}`;
+      const trxId = `IUR-${residentId}-${cleanMonth}`;
       // Cegah duplikasi baris Buku_Kas jika ID transaksi sudah pernah ada
       const lRows = ledgerSheet.getDataRange().getValues();
       const existingTrxIdx = lRows.findIndex((r, idx) => idx >= 1 && String(r[0]).toLowerCase() === trxId.toLowerCase());
@@ -614,7 +639,7 @@ function handleAction(payload) {
           today,
           'Pemasukan',
           'Iuran Bulanan',
-          `Iuran ${residentName} (${monthYear})`,
+          `Iuran ${residentName} (${cleanMonth})`,
           1,
           payAmount,
           actor,
@@ -626,7 +651,7 @@ function handleAction(payload) {
           today,
           'Pemasukan',
           'Iuran Bulanan',
-          `Iuran ${residentName} (${monthYear})`,
+          `Iuran ${residentName} (${cleanMonth})`,
           1,
           payAmount,
           actor,
@@ -634,7 +659,7 @@ function handleAction(payload) {
         ]);
       }
 
-      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${monthYear} (${payAmount})`);
+      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${cleanMonth} (${payAmount})`);
       return { ok: true, data: getDashboardData() };
     }
 
