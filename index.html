@@ -81,6 +81,34 @@
     <!-- Toast Notification -->
     <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white transition"></div>
 
+    <!-- Modal Popup Foto Nota (Buka Langsung di Web Tanpa Pindah ke App Google Drive / Tanpa Pilih Akun di HP) -->
+    <div id="proofModal" onclick="closeProofModal(event)" class="hidden fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+      <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-stone-200 flex flex-col max-h-[90vh]">
+        <div class="px-4 py-3.5 bg-stone-900 text-white flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">📷 Bukti Nota / Struk Kas</p>
+            <h3 id="proofModalTitle" class="text-sm font-extrabold truncate">Foto Nota</h3>
+          </div>
+          <button type="button" onclick="closeProofModal()" class="w-8 h-8 rounded-full bg-white/10 text-white hover:bg-white/20 inline-flex items-center justify-center font-bold text-sm shrink-0">✕</button>
+        </div>
+        <div class="p-3 sm:p-4 bg-stone-100 flex-1 overflow-auto flex flex-col items-center justify-center min-h-[260px]">
+          <div id="proofModalLoading" class="text-xs font-semibold text-stone-500 py-12 flex flex-col items-center gap-2">
+            <svg class="animate-spin h-6 w-6 text-stone-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span>Memuat foto nota...</span>
+          </div>
+          <img id="proofModalImg" src="" alt="Bukti Nota" class="hidden max-h-[68vh] w-auto rounded-2xl shadow-md object-contain bg-white" />
+          <p id="proofModalError" class="hidden text-xs text-rose-600 font-semibold py-8 text-center"></p>
+        </div>
+        <div class="px-4 py-3 bg-white border-t border-stone-200 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-stone-400">Ditampilkan langsung tanpa login Google Drive</span>
+          <button type="button" onclick="closeProofModal()" class="px-4 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-bold hover:bg-stone-800">Tutup</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Global CRUD Loading Pill (Anti-Double-Click Indicator) -->
     <div id="crudLoader" class="hidden fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-stone-900 text-white text-xs font-semibold shadow-2xl border border-stone-700">
       <svg class="animate-spin h-4 w-4 text-emerald-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -610,12 +638,91 @@
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
       return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : escHtml(iso);
     };
-    const getDriveThumb = (url) => {
+    const getDriveFileId = (url) => {
       const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]+)/) || String(url || '').match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      return m ? m[1] : '';
+    };
+    const getDriveThumb = (url, size = 120) => {
+      const id = getDriveFileId(url);
       // Hindari literal "https://" di inline script karena HtmlService GAS
       // dapat memotongnya saat menyajikan HTML sebagai Web App.
-      return m ? ['https:', '', 'lh3.googleusercontent.com/d', `${m[1]}=w120`].join('/') : '';
+      return id ? ['https:', '', 'lh3.googleusercontent.com/d', `${id}=w${size}`].join('/') : '';
     };
+
+    function openProofModal(proofUrl, titleText) {
+      const fileId = getDriveFileId(proofUrl);
+      if (!fileId) return showToast('Link foto nota tidak valid', true);
+
+      const modal = document.getElementById('proofModal');
+      const titleEl = document.getElementById('proofModalTitle');
+      const loadingEl = document.getElementById('proofModalLoading');
+      const imgEl = document.getElementById('proofModalImg');
+      const errEl = document.getElementById('proofModalError');
+
+      titleEl.textContent = titleText || 'Bukti Nota Kas';
+      modal.classList.remove('hidden');
+      loadingEl.classList.remove('hidden');
+      imgEl.classList.add('hidden');
+      errEl.classList.add('hidden');
+
+      // Strategi 1: Muat langsung via CDN lh3.googleusercontent.com (Bebas Pilih Akun di HP & Cepat)
+      const directCdnUrl = getDriveThumb(proofUrl, 1200);
+      imgEl.onload = () => {
+        loadingEl.classList.add('hidden');
+        errEl.classList.add('hidden');
+        imgEl.classList.remove('hidden');
+      };
+      imgEl.onerror = () => {
+        // Strategi 2 (Fallback): Ambil Base64 langsung dari backend Apps Script (?action=proof&id=...)
+        const execUrl = getExecUrl();
+        fetch(`${execUrl}?action=proof&id=${encodeURIComponent(fileId)}`, { method: 'GET', redirect: 'follow', credentials: 'omit' })
+          .then(r => r.json())
+          .then(res => {
+            if (res && res.ok && res.dataUrl) {
+              imgEl.onerror = null;
+              imgEl.src = res.dataUrl;
+            } else {
+              throw new Error((res && res.error) || 'Foto tidak dapat dimuat');
+            }
+          })
+          .catch(() => {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+              google.script.run
+                .withSuccessHandler((res) => {
+                  if (res && res.ok && res.dataUrl) {
+                    imgEl.onerror = null;
+                    imgEl.src = res.dataUrl;
+                  } else {
+                    loadingEl.classList.add('hidden');
+                    errEl.textContent = 'Gagal memuat gambar nota.';
+                    errEl.classList.remove('hidden');
+                  }
+                })
+                .withFailureHandler(() => {
+                  loadingEl.classList.add('hidden');
+                  errEl.textContent = 'Gagal memuat gambar nota.';
+                  errEl.classList.remove('hidden');
+                })
+                .getProofImage(fileId);
+            } else {
+              loadingEl.classList.add('hidden');
+              errEl.textContent = 'Gagal memuat gambar nota.';
+              errEl.classList.remove('hidden');
+            }
+          });
+      };
+      imgEl.src = directCdnUrl;
+    }
+
+    function closeProofModal(ev) {
+      if (ev && ev.target && ev.target.id !== 'proofModal') return;
+      const modal = document.getElementById('proofModal');
+      const imgEl = document.getElementById('proofModalImg');
+      modal.classList.add('hidden');
+      imgEl.onload = null;
+      imgEl.onerror = null;
+      imgEl.src = '';
+    }
 
     function showToast(msg, isError = false) {
       const el = document.getElementById('toast');
@@ -928,17 +1035,18 @@
         const isIn = t.type === 'Pemasukan';
         const isDuesTrx = String(t.id || '').startsWith('IUR-') || t.category === 'Iuran Bulanan';
         const qtyBadge = t.qty ? `<span class="text-stone-500 font-semibold ml-1">&times;${Number(t.qty)}</span>` : '';
+        const modalTitle = `${t.description} (${fmtRp(t.nominal)})`;
         return `
         <tr class="${isIn ? 'bg-emerald-50/15' : ''} hover:bg-stone-50/80 transition">
           <td class="py-3.5 px-4 whitespace-nowrap text-stone-600 font-medium tabular-nums">${fmtShortDate(t.date)}</td>
           <td class="py-3.5 px-4">
             <div class="flex items-center gap-3">
-              ${thumbUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0" title="Klik untuk perbesar foto nota"><img src="${thumbUrl}" alt="Nota" onerror="this.style.display='none'" class="w-9 h-9 rounded-xl object-cover border border-stone-200 shadow-sm" /></a>` : ''}
+              ${thumbUrl ? `<button type="button" onclick="openProofModal('${escJsAttr(t.proofUrl)}', '${escJsAttr(modalTitle)}')" class="shrink-0 focus:outline-none" title="Tap untuk lihat foto nota"><img src="${thumbUrl}" alt="Nota" onerror="this.style.display='none'" class="w-9 h-9 rounded-xl object-cover border border-stone-200 shadow-sm hover:opacity-85 transition" /></button>` : ''}
               <div>
                 <span class="font-bold text-stone-900">${escHtml(t.description)}</span>${qtyBadge}
                 <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-stone-400 font-medium">
                   <span class="px-2 py-0.5 rounded-md ${isIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-stone-100 text-stone-600'} font-semibold">${escHtml(t.category)}</span>
-                  ${safeUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-600 font-semibold underline">Lihat Foto Nota</a>` : ''}
+                  ${safeUrl ? `<button type="button" onclick="openProofModal('${escJsAttr(t.proofUrl)}', '${escJsAttr(modalTitle)}')" class="text-blue-600 font-bold underline hover:text-blue-800 cursor-pointer">📷 Lihat Foto Nota</button>` : ''}
                 </div>
               </div>
             </div>

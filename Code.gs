@@ -239,12 +239,43 @@ function logAudit(actor, action, detail) {
 }
 
 /**
- * HTTP GET: Serve UI HTML atau JSON Data (?action=data)
+ * Mengambil gambar bukti nota langsung dari Google Drive sebagai Data URL (Base64)
+ * agar penghuni di HP bisa melihat foto di dalam modal web tanpa diminta "Pilih Akun" oleh aplikasi Google Drive.
+ */
+function getProofImage(fileIdOrUrl) {
+  try {
+    const raw = String(fileIdOrUrl || '').trim();
+    const m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const fileId = m ? m[1] : raw;
+    if (!fileId || !/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) {
+      return { ok: false, error: 'ID file foto tidak valid.' };
+    }
+    const file = DriveApp.getFileById(fileId);
+    const blob = file.getBlob();
+    const mime = blob.getContentType() || 'image/jpeg';
+    const b64 = Utilities.base64Encode(blob.getBytes());
+    return {
+      ok: true,
+      dataUrl: `data:${mime};base64,${b64}`,
+      name: file.getName(),
+    };
+  } catch (err) {
+    return { ok: false, error: 'Gagal memuat foto nota: ' + err.message };
+  }
+}
+
+/**
+ * HTTP GET: Serve UI HTML, JSON Data (?action=data), atau Foto Nota (?action=proof&id=...)
  */
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'data') {
     return ContentService
       .createTextOutput(JSON.stringify(getDashboardData()))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  if (e && e.parameter && e.parameter.action === 'proof') {
+    return ContentService
+      .createTextOutput(JSON.stringify(getProofImage(e.parameter.id)))
       .setMimeType(ContentService.MimeType.JSON);
   }
   const initialDataJson = JSON.stringify(getDashboardData());
