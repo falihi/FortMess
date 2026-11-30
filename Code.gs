@@ -340,6 +340,9 @@ function handleAction(payload) {
       }
 
       const today = todayJakarta_();
+      const transferDate = (data.paidAt && /^\d{4}-\d{2}-\d{2}$/.test(String(data.paidAt).trim()))
+        ? String(data.paidAt).trim()
+        : today;
       const payAmount = getDuesAmount_();
       const dRows = duesSheet.getDataRange().getValues();
       for (let i = 1; i < dRows.length; i++) {
@@ -352,16 +355,16 @@ function handleAction(payload) {
           if (oldMeta.startsWith('PENDING|')) {
             trashDriveFileByUrl_(oldMeta.slice(8));
           }
-          const proofUrl = uploadProofImage_(proof, today);
-          duesSheet.getRange(i + 1, 4, 1, 4).setValues([[payAmount, 'Menunggu Verifikasi', today, `PENDING|${proofUrl}`]]);
-          logAudit(residentName, 'SUBMIT_DUES_PROOF', `Upload ulang bukti transfer ${cleanMonth}`);
+          const proofUrl = uploadProofImage_(proof, transferDate);
+          duesSheet.getRange(i + 1, 4, 1, 4).setValues([[payAmount, 'Menunggu Verifikasi', transferDate, `PENDING|${proofUrl}`]]);
+          logAudit(residentName, 'SUBMIT_DUES_PROOF', `Upload ulang bukti transfer ${cleanMonth} (tgl transfer ${transferDate})`);
           return { ok: true, data: getDashboardData() };
         }
       }
 
-      const proofUrl = uploadProofImage_(proof, today);
-      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Menunggu Verifikasi', today, `PENDING|${proofUrl}`]);
-      logAudit(residentName, 'SUBMIT_DUES_PROOF', `Kirim bukti transfer mandiri ${cleanMonth}`);
+      const proofUrl = uploadProofImage_(proof, transferDate);
+      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Menunggu Verifikasi', transferDate, `PENDING|${proofUrl}`]);
+      logAudit(residentName, 'SUBMIT_DUES_PROOF', `Kirim bukti transfer mandiri ${cleanMonth} (tgl transfer ${transferDate})`);
       return { ok: true, data: getDashboardData() };
     } finally {
       lock.releaseLock();
@@ -711,6 +714,7 @@ function handleAction(payload) {
       const today = todayJakarta_();
       let pendingRowIdx = -1;
       let existingPendingProofUrl = '';
+      let existingPaidDate = '';
 
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === cleanMonth) {
@@ -718,6 +722,7 @@ function handleAction(payload) {
             return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah tercatat Lunas.` };
           }
           pendingRowIdx = i + 1;
+          existingPaidDate = fmtDate_(rows[i][5]);
           const metaCol = String(rows[i][6] || '');
           if (metaCol.startsWith('PENDING|')) {
             existingPendingProofUrl = metaCol.slice(8);
@@ -726,16 +731,21 @@ function handleAction(payload) {
         }
       }
 
-      const uploadedUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, today) : '';
+      // Gunakan tanggal transfer dari form, atau tanggal transfer yang diinput penghuni saat Kirim Bukti, atau hari ini
+      const transferDate = (data.paidAt && /^\d{4}-\d{2}-\d{2}$/.test(String(data.paidAt).trim()))
+        ? String(data.paidAt).trim()
+        : (existingPaidDate || today);
+
+      const uploadedUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, transferDate) : '';
       if (uploadedUrl && existingPendingProofUrl) {
         trashDriveFileByUrl_(existingPendingProofUrl);
       }
       const proofUrl = uploadedUrl || existingPendingProofUrl;
 
       if (pendingRowIdx !== -1) {
-        duesSheet.getRange(pendingRowIdx, 4, 1, 4).setValues([[payAmount, 'Lunas', today, actor]]);
+        duesSheet.getRange(pendingRowIdx, 4, 1, 4).setValues([[payAmount, 'Lunas', transferDate, actor]]);
       } else {
-        duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', today, actor]);
+        duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', transferDate, actor]);
       }
 
       const trxId = `IUR-${residentId}-${cleanMonth}`;
@@ -747,7 +757,7 @@ function handleAction(payload) {
           trashDriveFileByUrl_(lRows[existingTrxIdx][8]);
         }
         ledgerSheet.getRange(existingTrxIdx + 1, 2, 1, 8).setValues([[
-          today,
+          transferDate,
           'Pemasukan',
           'Iuran Bulanan',
           `Iuran ${residentName} (${cleanMonth})`,
@@ -759,7 +769,7 @@ function handleAction(payload) {
       } else {
         ledgerSheet.appendRow([
           trxId,
-          today,
+          transferDate,
           'Pemasukan',
           'Iuran Bulanan',
           `Iuran ${residentName} (${cleanMonth})`,
