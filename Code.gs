@@ -351,8 +351,15 @@ function handleAction(payload) {
     }
 
     if (action === 'saveCategories') {
-      const cats = Array.isArray(data.categories) ? data.categories.map(c => String(c).trim()).filter(Boolean) : [];
-      if (cats.length === 0) return { ok: false, error: 'Minimal harus ada 1 kategori.' };
+      const rawCats = Array.isArray(data.categories) ? data.categories.map(c => String(c).trim()).filter(Boolean) : [];
+      const seen = new Set();
+      const cats = rawCats.filter(c => {
+        const lower = c.toLowerCase();
+        if (lower === 'iuran bulanan' || seen.has(lower)) return false;
+        seen.add(lower);
+        return true;
+      });
+      if (cats.length === 0) return { ok: false, error: 'Minimal harus ada 1 kategori selain Iuran Bulanan.' };
       PropertiesService.getScriptProperties().setProperty('CATEGORIES', JSON.stringify(cats));
       logAudit(actor, 'SAVE_CATEGORIES', `Kategori diperbarui: ${cats.join(', ')}`);
       return { ok: true, data: getDashboardData() };
@@ -506,6 +513,9 @@ function handleAction(payload) {
     }
 
     if (action === 'updateTransaction') {
+      if (String(data.id || '').toUpperCase().startsWith('IUR-')) {
+        return { ok: false, error: 'Transaksi Iuran Bulanan dikelola otomatis dari tab Cek Iuran (Tandai Lunas / Batal Lunas).' };
+      }
       const sheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
       const rows = sheet.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {

@@ -659,6 +659,9 @@
       if (m) {
         roleType = m[1];
         cleanNote = m[2] || '';
+        if (r?.id && localMap[r.id] !== roleType) {
+          saveLocalRole(r.id, roleType);
+        }
       }
       if (cleanNote === 'Keluar') cleanNote = '';
 
@@ -1096,8 +1099,18 @@
     function saveCategoriesInline() {
       if (isCrudBusy) return;
       const input = document.getElementById('inputCategories').value;
-      const categories = input.split(',').map(s => s.trim()).filter(Boolean);
-      if (categories.length === 0) return showToast('Minimal 1 kategori', true);
+      const seen = new Set();
+      const categories = input
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .filter(c => {
+          const lower = c.toLowerCase();
+          if (lower === 'iuran bulanan' || seen.has(lower)) return false;
+          seen.add(lower);
+          return true;
+        });
+      if (categories.length === 0) return showToast('Minimal 1 kategori selain Iuran Bulanan', true);
       runCrud('Menyimpan kategori...', { action: 'saveCategories', pin: adminPin, data: { categories } }, (res) => {
         if (res && res.ok) {
           appData = res.data;
@@ -1204,6 +1217,7 @@
 
     function toggleResident(id) {
       if (isCrudBusy) return;
+      if (document.getElementById('editResId').value === id) cancelEditResident();
       runCrud('Mengubah status penghuni...', { action: 'toggleResident', pin: adminPin, data: { id } }, (res) => {
         if (res && res.ok) {
           appData = res.data;
@@ -1372,7 +1386,17 @@
       const item = currentMonthlySchedules[idx];
       if (!item) return;
       const raw = document.getElementById(`weekEditInput_${idx}`)?.value || '';
-      const members = raw.split(',').map(s => s.trim()).filter(Boolean);
+      const seen = new Set();
+      const members = raw
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .filter(m => {
+          const lower = m.toLowerCase();
+          if (seen.has(lower)) return false;
+          seen.add(lower);
+          return true;
+        });
       if (members.length === 0) return showToast('Masukkan minimal 1 nama petugas', true);
       item.assignees = members.join(', ');
       item.note = members.length === 3 ? 'Tim 3 orang (jumlah ganjil)' : '';
@@ -1460,7 +1484,13 @@
       if (!item) return;
       const oldName = document.getElementById(`weekSwapOld_${idx}`)?.value;
       const newName = document.getElementById(`weekSwapNew_${idx}`)?.value;
-      if (!oldName || !newName || oldName === newName) return showToast('Pilih nama yang berbeda untuk ditukar', true);
+      if (!oldName || !newName || oldName.toLowerCase() === newName.toLowerCase()) {
+        return showToast('Pilih nama yang berbeda untuk ditukar', true);
+      }
+      const list = item.assignees.split(',').map(s => s.trim()).filter(Boolean);
+      if (list.some(m => m.toLowerCase() === newName.toLowerCase())) {
+        return showToast(`${newName} sudah ada di dalam ${item.weekLabel}`, true);
+      }
 
       // Jika newName ada di WEEK lain, tukar posisinya sekalian (swap antar-Week)
       let otherWeekLabel = '';
@@ -1476,7 +1506,6 @@
         }
       });
 
-      const list = item.assignees.split(',').map(s => s.trim()).filter(Boolean);
       const pos = list.findIndex(s => s.toLowerCase() === oldName.toLowerCase());
       if (pos === -1) return;
       list[pos] = newName;
@@ -1539,6 +1568,10 @@
     }
 
     function startEditTrx(id) {
+      if (String(id || '').toUpperCase().startsWith('IUR-')) {
+        switchTab('iuran');
+        return showToast('Kelola iuran bulanan dari tab Cek Iuran');
+      }
       const trx = (appData?.transactions || []).find(t => t.id === id);
       if (!trx) return;
       switchTab('kas');
@@ -1799,13 +1832,17 @@
         t.nominal,
         t.runningBalance,
       ]));
-      const csv = rows.map(r => r.join(',')).join('\n');
+      const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       const suffix = filterMonth === 'ALL' ? 'semua-bulan' : filterMonth;
       a.download = `kas-fortmess-${suffix}.csv`;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     window.onload = init;
