@@ -13,6 +13,10 @@ const SHEET_NAMES = {
 
 const DEFAULT_DUES_AMOUNT = 80000;
 
+function todayJakarta_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+}
+
 function getDuesAmount_() {
   const saved = PropertiesService.getScriptProperties().getProperty('DUES_AMOUNT');
   return saved ? Number(saved) : DEFAULT_DUES_AMOUNT;
@@ -197,7 +201,7 @@ function uploadProofImage_(proof, dateStr) {
   if (bytes.length > 2 * 1024 * 1024) {
     throw new Error('Ukuran gambar maksimal 2 MB.');
   }
-  const d = (dateStr || new Date().toISOString().slice(0, 10));
+  const d = (dateStr || todayJakarta_());
   const year = d.slice(0, 4);
   const month = d.slice(0, 7);
 
@@ -360,13 +364,15 @@ function handleAction(payload) {
       if (!name) return { ok: false, error: 'Nama penghuni wajib diisi.' };
       const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = resSheet.getDataRange().getValues().slice(1);
+      const exists = rows.some(r => String(r[1] || '').trim().toLowerCase() === name.toLowerCase());
+      if (exists) return { ok: false, error: `Penghuni bernama "${name}" sudah terdaftar.` };
       let maxNum = 0;
       rows.forEach(r => {
         const m = String(r[0] || '').match(/\d+/);
         if (m) maxNum = Math.max(maxNum, Number(m[0]));
       });
       const id = 'R' + String(maxNum + 1).padStart(2, '0');
-      resSheet.appendRow([id, name, 'Aktif', new Date().toISOString().slice(0, 10), note]);
+      resSheet.appendRow([id, name, 'Aktif', todayJakarta_(), note]);
       logAudit(actor, 'ADD_RESIDENT', `Tambah penghuni: ${name} (${id})`);
       return { ok: true, data: getDashboardData() };
     }
@@ -377,18 +383,54 @@ function handleAction(payload) {
       if (!name) return { ok: false, error: 'Nama penghuni wajib diisi.' };
       const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = resSheet.getDataRange().getValues();
+      const duplicate = rows.slice(1).some(r => String(r[0]) !== String(data.id) && String(r[1] || '').trim().toLowerCase() === name.toLowerCase());
+      if (duplicate) return { ok: false, error: `Nama "${name}" sudah dipakai penghuni lain.` };
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][0]) === String(data.id)) {
-          const oldName = rows[i][1];
+          const oldName = String(rows[i][1] || '').trim();
           resSheet.getRange(i + 1, 2).setValue(name);
           resSheet.getRange(i + 1, 5).setValue(note);
-          // Sinkronkan nama di Matriks_Iuran
-          const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
-          if (duesSheet && duesSheet.getLastRow() >= 2) {
-            const dRows = duesSheet.getDataRange().getValues();
-            for (let j = 1; j < dRows.length; j++) {
-              if (String(dRows[j][0]) === String(data.id)) {
-                duesSheet.getRange(j + 1, 2).setValue(name);
+          if (oldName && oldName !== name) {
+            // 1. Sinkronkan nama di Matriks_Iuran
+            const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
+            if (duesSheet && duesSheet.getLastRow() >= 2) {
+              const dRows = duesSheet.getDataRange().getValues();
+              for (let j = 1; j < dRows.length; j++) {
+                if (String(dRows[j][0]) === String(data.id)) {
+                  duesSheet.getRange(j + 1, 2).setValue(name);
+                }
+              }
+            }
+            // 2. Sinkronkan keterangan "Iuran {Nama} ({YYYY-MM})" di Buku_Kas
+            const ledgerSheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
+            if (ledgerSheet && ledgerSheet.getLastRow() >= 2) {
+              const lRows = ledgerSheet.getDataRange().getValues();
+              const prefix = `IUR-${data.id}-`.toLowerCase();
+              for (let k = 1; k < lRows.length; k++) {
+                const trxId = String(lRows[k][0] || '').toLowerCase();
+                if (trxId.startsWith(prefix)) {
+                  const monthPart = String(lRows[k][0]).slice(prefix.length);
+                  ledgerSheet.getRange(k + 1, 5).setValue(`Iuran ${name} (${monthPart})`);
+                }
+              }
+            }
+            // 3. Sinkronkan nama di Jadwal_Piket jika penghuni tersebut ada di dalam tim
+            const piketSheet = ss.getSheetByName(SHEET_NAMES.PIKET);
+            if (piketSheet && piketSheet.getLastRow() >= 2) {
+              const pRows = piketSheet.getDataRange().getValues();
+              for (let p = 1; p < pRows.length; p++) {
+                const members = String(pRows[p][2] || '').split(',').map(s => s.trim()).filter(Boolean);
+                let changed = false;
+                const updatedMembers = members.map(m => {
+                  if (m.toLowerCase() === oldName.toLowerCase()) {
+                    changed = true;
+                    return name;
+                  }
+                  return m;
+                });
+                if (changed) {
+                  piketSheet.getRange(p + 1, 3).setValue(updatedMembers.join(', '));
+                }
               }
             }
           }
@@ -445,7 +487,7 @@ function handleAction(payload) {
       const nominal = Number(data.nominal) || 0;
       if (nominal <= 0) return { ok: false, error: 'Nominal harus lebih dari 0.' };
 
-      const trxDate = data.date || new Date().toISOString().slice(0, 10);
+      const trxDate = data.date || todayJakarta_();
       const proofUrl = data.proof ? uploadProofImage_(data.proof, trxDate) : '';
 
       sheet.appendRow([
@@ -472,7 +514,7 @@ function handleAction(payload) {
           const nominal = Number(data.nominal) || 0;
           if (nominal <= 0) return { ok: false, error: 'Nominal harus lebih dari 0.' };
 
-          const trxDate = data.date || fmtDate_(rows[i][1]) || new Date().toISOString().slice(0, 10);
+          const trxDate = data.date || fmtDate_(rows[i][1]) || todayJakarta_();
           let proofUrl = String(rows[i][8] || '');
 
           if (data.proof && data.proof.base64) {
@@ -550,21 +592,37 @@ function handleAction(payload) {
         }
       }
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayJakarta_();
       duesSheet.appendRow([residentId, residentName, String(monthYear), payAmount, 'Lunas', today, actor]);
 
       const trxId = `IUR-${residentId}-${monthYear}`;
-      ledgerSheet.appendRow([
-        trxId,
-        today,
-        'Pemasukan',
-        'Iuran Bulanan',
-        `Iuran ${residentName} (${monthYear})`,
-        1,
-        payAmount,
-        actor,
-        '',
-      ]);
+      // Cegah duplikasi baris Buku_Kas jika ID transaksi sudah pernah ada
+      const lRows = ledgerSheet.getDataRange().getValues();
+      const existingTrxIdx = lRows.findIndex((r, idx) => idx >= 1 && String(r[0]).toLowerCase() === trxId.toLowerCase());
+      if (existingTrxIdx !== -1) {
+        ledgerSheet.getRange(existingTrxIdx + 1, 2, 1, 8).setValues([[
+          today,
+          'Pemasukan',
+          'Iuran Bulanan',
+          `Iuran ${residentName} (${monthYear})`,
+          1,
+          payAmount,
+          actor,
+          '',
+        ]]);
+      } else {
+        ledgerSheet.appendRow([
+          trxId,
+          today,
+          'Pemasukan',
+          'Iuran Bulanan',
+          `Iuran ${residentName} (${monthYear})`,
+          1,
+          payAmount,
+          actor,
+          '',
+        ]);
+      }
 
       logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${monthYear} (${payAmount})`);
       return { ok: true, data: getDashboardData() };
@@ -576,11 +634,11 @@ function handleAction(payload) {
       const { residentId, residentName, monthYear } = data;
       const dRows = duesSheet.getDataRange().getValues();
       let found = false;
+      // Hapus seluruh baris jika sempat ada duplikat di Matriks_Iuran atau Buku_Kas
       for (let i = dRows.length - 1; i >= 1; i--) {
         if (String(dRows[i][0]) === String(residentId) && fmtMonth_(dRows[i][2]) === monthYear) {
           duesSheet.deleteRow(i + 1);
           found = true;
-          break;
         }
       }
       if (!found) return { ok: false, error: 'Data lunas tidak ditemukan.' };
@@ -593,7 +651,6 @@ function handleAction(payload) {
         const rowDesc = String(lRows[j][4] || '').trim().toLowerCase();
         if (rowId === targetId || rowDesc === targetDesc) {
           ledgerSheet.deleteRow(j + 1);
-          break;
         }
       }
 

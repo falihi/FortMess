@@ -496,6 +496,38 @@
 
     const fmtRp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const escJsAttr = (s) => escHtml(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    function getLocalTodayIso() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    function copyTextSafe(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(successMsg))
+          .catch(() => fallbackCopyText_(text, successMsg));
+      } else {
+        fallbackCopyText_(text, successMsg);
+      }
+    }
+    function fallbackCopyText_(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Gagal menyalin teks ke clipboard', true);
+      }
+    }
     const fmtShortDate = (iso) => {
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
       return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : escHtml(iso);
@@ -646,7 +678,7 @@
     }
 
     function init() {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = getLocalTodayIso();
       document.getElementById('monthFilter').value = todayIso.slice(0, 7);
       document.getElementById('trxDate').value = todayIso;
       setTrxType('Pengeluaran');
@@ -878,10 +910,10 @@
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 ${statusBadgeHtml}
-                ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">Tandai Lunas</button>` : ''}
-                ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
+                ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">Tandai Lunas</button>` : ''}
+                ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
                 ${adminPin ? `
-                  <button type="button" onclick="toggleResidentActionBox('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50" title="Atur Status Employee/Magang, Edit, atau Hapus">⚙️ Atur</button>
+                  <button type="button" onclick="toggleResidentActionBox('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50" title="Atur Status Employee/Magang, Edit, atau Hapus">⚙️ Atur</button>
                 ` : ''}
               </div>
             </div>
@@ -889,16 +921,16 @@
               <div id="resActionBox_${escHtml(r.id)}" class="hidden mt-2.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-[11px] font-semibold text-stone-500">Status & Tagihan:</span>
-                  <select onchange="quickChangeRole('${escHtml(r.id)}', this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-800 font-semibold focus:outline-none">
+                  <select onchange="quickChangeRole('${escJsAttr(r.id)}', this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-800 font-semibold focus:outline-none">
                     <option value="EMPLOYEE" ${meta.roleType === 'EMPLOYEE' ? 'selected' : ''}>💼 Employee (Wajib Bayar)</option>
                     <option value="MAGANG_FREE" ${meta.roleType === 'MAGANG_FREE' ? 'selected' : ''}>🎓 Magang (Bebas Iuran)</option>
                     <option value="MAGANG_PAID" ${meta.roleType === 'MAGANG_PAID' ? 'selected' : ''}>🎓 Magang (Wajib Bayar)</option>
                   </select>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <button type="button" onclick="startEditResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">✎ Ubah Nama/Ket</button>
-                  <button type="button" onclick="toggleResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
-                  <button type="button" onclick="deleteResident('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50">Hapus</button>
+                  <button type="button" onclick="startEditResident('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">✎ Ubah Nama/Ket</button>
+                  <button type="button" onclick="toggleResident('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
+                  <button type="button" onclick="deleteResident('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50">Hapus</button>
                 </div>
               </div>
             ` : ''}
@@ -1110,9 +1142,12 @@
     }
 
     function quickChangeRole(id, newRoleType) {
+      if (isCrudBusy) return;
       const r = (appData?.residents || []).find(x => x.id === id);
       if (!r) return;
       const meta = parseResidentMeta(r);
+      const prevNote = r.note;
+      const prevRole = meta.roleType;
       const encodedNote = encodeResidentNote(newRoleType, meta.cleanNote);
       saveLocalRole(id, newRoleType);
       r.note = encodedNote;
@@ -1121,13 +1156,19 @@
       const label = newRoleType === 'MAGANG_FREE'
         ? 'Magang (Bebas Iuran)'
         : (newRoleType === 'MAGANG_PAID' ? 'Magang (Wajib Bayar)' : 'Employee (Wajib Bayar)');
-      showToast(`${r.name} diatur sebagai ${label}`);
 
-      runServer('handleAction', { action: 'updateResident', pin: adminPin, data: { id, name: r.name, note: encodedNote } }, (res) => {
+      runCrud(`Menyimpan status ${r.name}...`, { action: 'updateResident', pin: adminPin, data: { id, name: r.name, note: encodedNote } }, (res) => {
         if (res && res.ok && res.data) {
           appData = res.data;
           saveCache(appData);
           renderDashboard();
+          showToast(`${r.name} diatur sebagai ${label}`);
+        } else {
+          saveLocalRole(id, prevRole);
+          r.note = prevNote;
+          saveCache(appData);
+          renderDashboard();
+          showToast(res ? res.error : 'Gagal menyimpan status penghuni', true);
         }
       });
     }
@@ -1176,8 +1217,10 @@
       });
     }
 
-    function deleteResident(id, name) {
+    function deleteResident(id) {
       if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === id);
+      const name = r ? r.name : id;
       runCrud(`Menghapus ${name}...`, { action: 'deleteResident', pin: adminPin, data: { id } }, (res) => {
         if (res && res.ok) {
           if (document.getElementById('editResId').value === id) cancelEditResident();
@@ -1265,8 +1308,8 @@
     }
 
     function persistMonthlyPiket(syncAction, syncData, toastMsg) {
-      const activeNames = (appData?.residents || []).filter(r => r.status === 'Aktif').map(r => r.name);
-      try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
+      if (isCrudBusy) return;
+      try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: 'CUSTOM', teams: currentMonthlySchedules })); } catch (e) {}
       if (appData) {
         appData.piket = currentMonthlySchedules.map(s => ({
           week: s.weekLabel,
@@ -1278,12 +1321,16 @@
         saveCache(appData);
       }
       renderDashboard();
-      if (toastMsg) showToast(toastMsg);
 
-      runServer('handleAction', { action: syncAction, pin: adminPin, data: syncData }, (res) => {
+      runCrud('Menyimpan jadwal piket...', { action: syncAction, pin: adminPin, data: syncData }, (res) => {
         if (res && res.ok && res.data) {
           appData = res.data;
           saveCache(appData);
+          renderDashboard();
+          if (toastMsg) showToast(toastMsg);
+        } else {
+          loadData(true);
+          showToast(res ? res.error : 'Gagal menyimpan jadwal piket ke Google Sheets', true);
         }
       });
     }
@@ -1438,7 +1485,7 @@
 
       // Aturan #5 Poster: Setelah tukar jadwal, kabari grup agar semua tahu
       const waText = `*INFO TUKAR JADWAL PIKET MESS PUTRA*\n${oldName} (${item.weekLabel}) bertukar jadwal piket dengan ${newName}${otherWeekLabel ? ' (' + otherWeekLabel + ')' : ''}.\n\nJadwal terbaru ${item.weekLabel}: *${item.assignees}*`;
-      try { navigator.clipboard.writeText(waText); } catch (e) {}
+      copyTextSafe(waText, 'Teks tukar jadwal disalin ke WA!');
 
       persistMonthlyPiket(
         'saveMonthlyPiket',
@@ -1473,7 +1520,7 @@
         `• Piket setiap hari Minggu / hari kesepakatan tim.\n` +
         `• Boleh tukar jadwal jika sepakat & wajib kabari grup.\n` +
         `• Selesai piket langsung kirim dokumentasi di grup.`;
-      navigator.clipboard.writeText(text).then(() => showToast('Jadwal Piket Mess disalin ke WhatsApp!'));
+      copyTextSafe(text, 'Jadwal Piket Mess disalin ke WhatsApp!');
     }
 
     function changeAdminPinUI() {
@@ -1497,7 +1544,7 @@
       switchTab('kas');
       editingTrxId = id;
       setTrxType(trx.type);
-      document.getElementById('trxDate').value = trx.date || new Date().toISOString().slice(0, 10);
+      document.getElementById('trxDate').value = trx.date || getLocalTodayIso();
       document.getElementById('trxCategory').value = trx.category;
       document.getElementById('trxDesc').value = trx.description;
       document.getElementById('trxQty').value = trx.qty || '';
@@ -1520,7 +1567,7 @@
     function cancelEditTrx() {
       editingTrxId = null;
       document.getElementById('trxForm').reset();
-      document.getElementById('trxDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('trxDate').value = getLocalTodayIso();
       setTrxType('Pengeluaran');
       document.getElementById('editBanner').classList.add('hidden');
       document.getElementById('removeProofWrap').classList.add('hidden');
@@ -1639,7 +1686,7 @@
     function copyPaymentInfo() {
       const info = appData?.summary?.paymentInfo || '';
       if (!info) return showToast('Info rekening belum diatur', true);
-      navigator.clipboard.writeText(info).then(() => showToast('Nomor rekening disalin!'));
+      copyTextSafe(info, 'Nomor rekening disalin!');
     }
 
     function updatePaymentInfo() {
@@ -1672,8 +1719,10 @@
       });
     }
 
-    function markPaid(residentId, residentName) {
+    function markPaid(residentId) {
       if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === residentId);
+      const residentName = r ? r.name : residentId;
       const monthYear = document.getElementById('monthFilter').value;
       const amount = Number(appData?.summary?.duesAmount || 80000);
       runCrud(`Mencatat lunas ${residentName}...`, { action: 'markDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear, amount } }, (res) => {
@@ -1689,8 +1738,10 @@
       });
     }
 
-    function unmarkPaid(residentId, residentName) {
+    function unmarkPaid(residentId) {
       if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === residentId);
+      const residentName = r ? r.name : residentId;
       const monthYear = document.getElementById('monthFilter').value;
       runCrud(`Membatalkan lunas ${residentName}...`, { action: 'unmarkDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear } }, (res) => {
         if (res && res.ok) {
@@ -1713,9 +1764,9 @@
         .filter(r => !(appData?.dues || []).find(d => d.residentId === r.id && d.month === month && d.status === 'Lunas'));
       const payInfo = appData?.summary?.paymentInfo || '-';
       const text = `*REKAP IURAN MES FORTRESS (${fmtMonthIndo(month)})*\nBelum bayar (${unpaid.length} orang):\n` +
-        unpaid.map((r, i) => `${i + 1}. ${r.name} (${fmtRp(amount)})`).join('\n') +
+        (unpaid.length > 0 ? unpaid.map((r, i) => `${i + 1}. ${r.name} (${fmtRp(amount)})`).join('\n') : '🎉 Semua penghuni wajib iuran sudah lunas!') +
         `\n\nTransfer ke:\n${payInfo}\nMohon segera dilunasi sebelum tgl 30 ya. Terima kasih!`;
-      navigator.clipboard.writeText(text).then(() => showToast('Pesan tagihan WA disalin!'));
+      copyTextSafe(text, 'Pesan tagihan WA disalin!');
     }
 
     function sanitizeCsvCell(val) {
