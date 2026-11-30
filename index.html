@@ -294,16 +294,21 @@
               <h2 class="text-base sm:text-lg font-extrabold text-stone-900">🏰 ROTG & JADWAL PIKET MESS PUTRA</h2>
               <p id="piketStatsText" class="text-xs text-stone-500">Setiap minggu bertugas 2 orang (jika ganjil, 1 tim berisi 3 orang)</p>
             </div>
-            <div id="piketAdminBtns" class="hidden flex flex-wrap items-center gap-2">
-              <button type="button" onclick="addPiketWeek()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
-                + Tambah Week
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="copyPiketWa()" class="text-xs px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold hover:bg-emerald-100 shadow-sm">
+                📲 Salin Jadwal Piket WA
               </button>
-              <button type="button" onclick="setPosterDefaultPiket()" class="text-xs px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-50 shadow-sm">
-                📋 Set Sesuai Poster (Week 1–6)
-              </button>
-              <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-3.5 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
-                🎲 Bagi Otomatis dari Penghuni Aktif
-              </button>
+              <div id="piketAdminBtns" class="hidden flex flex-wrap items-center gap-2">
+                <button type="button" onclick="addPiketWeek()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
+                  + Tambah Week
+                </button>
+                <button type="button" onclick="setPosterDefaultPiket()" class="text-xs px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-50 shadow-sm">
+                  📋 Set Sesuai Poster (Week 1–6)
+                </button>
+                <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-3.5 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
+                  🎲 Bagi Otomatis dari Penghuni Aktif
+                </button>
+              </div>
             </div>
           </div>
 
@@ -344,7 +349,7 @@
             <p id="sheetInfoText" class="text-xs text-stone-500 mt-0.5">Mengecek koneksi Google Sheet...</p>
           </div>
           <!--Pengaturan Tarif & Rekening dipindah langsung di sini agar 1 pintu, tanpa kotak "Hubungkan Sheet" yang duplikat-->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-[11px] font-semibold text-stone-500 mb-1">Tarif Iuran Bulanan per Orang (Rp)</label>
               <div class="flex gap-2">
@@ -359,6 +364,13 @@
                 <button type="button" onclick="updatePaymentInfo()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Simpan Rekening</button>
               </div>
             </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Ganti PIN Bendahara (SHA-256)</label>
+              <div class="flex gap-2">
+                <input id="inputNewAdminPin" type="password" placeholder="PIN baru (min. 4 karakter)" class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
+                <button type="button" onclick="changeAdminPinUI()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Ganti PIN</button>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -367,9 +379,9 @@
 
   <script>
     window.__INITIAL_DATA__ = null;
-    // Fallback untuk file HTML yang dibuka langsung. Saat lewat Apps Script,
+    // Fallback untuk file HTML yang dibuka langsung (file:///). Saat lewat Apps Script,
     // URL ini diisi otomatis oleh doGet() sesuai deployment yang aktif.
-    const DEFAULT_EXEC_URL = '';
+    const DEFAULT_EXEC_URL = ['https:', '', 'script.google.com/macros/s/AKfycbzjXvvFQ33QzE3DtkjS4vHNcmPnFtaQdpyA1p7A9_EFi1FwFGuyp-NGrThyHI0guhLDdg/exec'].join('/');
     let appData = null;
     let adminPin = null;
     let editingTrxId = null;
@@ -1164,10 +1176,10 @@
     }
 
     function buildOrLoadRotgPiket(activeNames) {
-      const expectedTeams = activeNames.length <= 2 ? (activeNames.length > 0 ? 1 : 0) : Math.floor(activeNames.length / 2);
       const sheetRows = (appData?.piket || []).filter(p => /^WEEK\s+\d+$/i.test(String(p.week || '')));
 
-      if (sheetRows.length === expectedTeams && expectedTeams > 0) {
+      // Prioritas 1: Jika di Google Sheet sudah ada jadwal WEEK 1..N (berapa pun jumlah Week-nya, termasuk hasil + Tambah Week atau Poster 6 Week), gunakan itu
+      if (sheetRows.length > 0) {
         currentMonthlySchedules = sheetRows.map((r, i) => ({
           week: `WEEK ${i + 1}`,
           weekLabel: `WEEK ${i + 1}`,
@@ -1176,21 +1188,30 @@
           status: r.status || 'Terjadwal',
           note: r.note || '',
         }));
-        try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
+        try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: 'CUSTOM', teams: currentMonthlySchedules })); } catch (e) {}
         return currentMonthlySchedules;
       }
 
+      // Prioritas 2: Jika localStorage menyimpan jadwal kustom (hasil edit offline/lokal), gunakan itu
       try {
         const raw = localStorage.getItem(STORAGE_KEY_ROTG);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.key === activeNames.join('|') && Array.isArray(parsed.teams) && parsed.teams.length === expectedTeams) {
-            currentMonthlySchedules = parsed.teams;
+          if (parsed && Array.isArray(parsed.teams) && parsed.teams.length > 0) {
+            currentMonthlySchedules = parsed.teams.map((r, i) => ({
+              week: `WEEK ${i + 1}`,
+              weekLabel: `WEEK ${i + 1}`,
+              day: r.day || 'Minggu',
+              assignees: r.assignees || '-',
+              status: r.status || 'Terjadwal',
+              note: r.note || '',
+            }));
             return currentMonthlySchedules;
           }
         }
       } catch (e) {}
 
+      // Prioritas 3: Bagi otomatis dari penghuni aktif (2 orang/tim, jika ganjil 1 tim 3 orang)
       currentMonthlySchedules = divideIntoRotgTeams_(activeNames);
       try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
       return currentMonthlySchedules;
@@ -1333,7 +1354,7 @@
       item.note = `Kesepakatan tim: ${newDay}`;
       persistMonthlyPiket(
         'updateWeekPiket',
-        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note },
+        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note, schedules: currentMonthlySchedules },
         `${item.weekLabel} disepakati hari ${newDay}`
       );
     }
@@ -1383,9 +1404,42 @@
       item.status = item.status === 'Selesai' ? 'Terjadwal' : 'Selesai';
       persistMonthlyPiket(
         'updateWeekPiket',
-        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note },
+        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note, schedules: currentMonthlySchedules },
         `${item.weekLabel} ditandai ${item.status}`
       );
+    }
+
+    function copyPiketWa() {
+      if (!currentMonthlySchedules || currentMonthlySchedules.length === 0) {
+        return showToast('Belum ada jadwal piket untuk disalin', true);
+      }
+      const lines = currentMonthlySchedules.map(s => {
+        const icon = s.status === 'Selesai' ? '✅' : '🗓️';
+        return `${icon} *${s.weekLabel}* (${s.day || 'Minggu'}): *${s.assignees}*`;
+      });
+      const text =
+        `*🏰 ROTG & JADWAL PIKET MESS PUTRA FORTRESS*\n` +
+        lines.join('\n') +
+        `\n\n📌 *Aturan Singkat:*\n` +
+        `• Piket setiap hari Minggu / hari kesepakatan tim.\n` +
+        `• Boleh tukar jadwal jika sepakat & wajib kabari grup.\n` +
+        `• Selesai piket langsung kirim dokumentasi di grup.`;
+      navigator.clipboard.writeText(text).then(() => showToast('Jadwal Piket Mess disalin ke WhatsApp!'));
+    }
+
+    function changeAdminPinUI() {
+      if (isCrudBusy) return;
+      const newPin = document.getElementById('inputNewAdminPin').value.trim();
+      if (newPin.length < 4) return showToast('PIN baru minimal 4 karakter', true);
+      runCrud('Memperbarui PIN Bendahara...', { action: 'changeAdminPin', pin: adminPin, data: { newPin } }, (res) => {
+        if (res && res.ok) {
+          adminPin = newPin;
+          document.getElementById('inputNewAdminPin').value = '';
+          showToast('PIN Bendahara berhasil diperbarui!');
+        } else {
+          showToast(res ? res.error : 'Gagal mengubah PIN', true);
+        }
+      });
     }
 
     function startEditTrx(id) {

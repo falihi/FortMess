@@ -108,13 +108,21 @@ function ensureSheets_(ss) {
     ledgerSheet.getRange(2, 1, initialLedger.length, 9).setValues(initialLedger);
   }
 
-  // 4. Jadwal_Piket (Mingguan)
+  // 4. Jadwal_Piket (ROTG Mingguan WEEK 1..6)
   let piketSheet = ss.getSheetByName(SHEET_NAMES.PIKET);
   if (!piketSheet) {
     piketSheet = ss.insertSheet(SHEET_NAMES.PIKET);
     piketSheet.appendRow(['Minggu_Ke', 'Hari_Jadwal', 'Petugas', 'Status', 'Catatan']);
     piketSheet.getRange('A1:E1').setFontWeight('bold').setBackground('#e2e8f0');
-    piketSheet.appendRow(['Minggu Ini', 'Minggu', 'Achdi, Falih', 'Terjadwal', 'Bisa diganti ke Jumat Malam jika berhalangan']);
+    const initialPiket = [
+      ['WEEK 1', 'Minggu', 'Azzam, Topan', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 2', 'Minggu', 'Toriq, Firmansah', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 3', 'Minggu', 'Achdi, Rafli', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 4', 'Minggu', 'Falih, Dimas', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 5', 'Minggu', 'Diki, Farros', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 6', 'Minggu', 'Noviar, Anton', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+    ];
+    piketSheet.getRange(2, 1, initialPiket.length, 5).setValues(initialPiket);
   }
 
   // 5. Log_Audit
@@ -151,12 +159,27 @@ function hashPin_(pin) {
   return rawHash.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
 }
 
+/**
+ * Helper untuk mengatur / mengganti PIN Bendahara dari Apps Script Editor.
+ * Menyimpan SHA-256 hash di Script Properties (tanpa mengekspos PIN plaintext).
+ */
+function setAdminPin(newPin) {
+  const clean = String(newPin || '300MCapai').trim();
+  if (clean.length < 4) throw new Error('PIN minimal 4 karakter.');
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_PIN_HASH', hashPin_(clean));
+  props.deleteProperty('ADMIN_PIN');
+  props.deleteProperty('initPin');
+  logAudit('System', 'SET_ADMIN_PIN', 'PIN Bendahara diperbarui (SHA-256 hash)');
+  return 'PIN Bendahara berhasil disimpan dalam bentuk SHA-256 hash.';
+}
+
 function verifyAdmin_(pin) {
   const props = PropertiesService.getScriptProperties();
+  const savedHash = props.getProperty('ADMIN_PIN_HASH');
+  if (savedHash && hashPin_(String(pin || '')) === savedHash) return true;
   const savedPin = props.getProperty('ADMIN_PIN') || props.getProperty('initPin');
   if (savedPin) return String(pin || '') === String(savedPin);
-  const savedHash = props.getProperty('ADMIN_PIN_HASH');
-  if (savedHash) return hashPin_(String(pin || '')) === savedHash;
   return false;
 }
 
@@ -312,6 +335,14 @@ function handleAction(payload) {
       if (!info) return { ok: false, error: 'Info rekening tidak boleh kosong.' };
       PropertiesService.getScriptProperties().setProperty('PAYMENT_INFO', info);
       logAudit(actor, 'UPDATE_PAYMENT_INFO', `Info rekening diubah: ${info}`);
+      return { ok: true, data: getDashboardData() };
+    }
+
+    if (action === 'changeAdminPin') {
+      const newPin = String(data.newPin || '').trim();
+      if (newPin.length < 4) return { ok: false, error: 'PIN baru minimal 4 karakter.' };
+      setAdminPin(newPin);
+      logAudit(actor, 'CHANGE_ADMIN_PIN', 'PIN Bendahara diubah melalui dashboard');
       return { ok: true, data: getDashboardData() };
     }
 
@@ -604,7 +635,32 @@ function handleAction(payload) {
           return { ok: true, data: getDashboardData() };
         }
       }
-      return { ok: false, error: 'Minggu piket tidak ditemukan di sheet. Klik "Acak Jadwal 1 Bulan" terlebih dahulu.' };
+      // Fallback upsert: jika baris WEEK belum ada di sheet tapi schedules lengkap dikirim, simpan semua
+      if (Array.isArray(data.schedules) && data.schedules.length > 0) {
+        if (piketSheet.getLastRow() >= 2) {
+          piketSheet.deleteRows(2, piketSheet.getLastRow() - 1);
+        }
+        const rowsToInsert = data.schedules.map(s => [
+          String(s.week || s.weekLabel || ''),
+          String(s.day || 'Minggu'),
+          String(s.assignees || '-'),
+          String(s.status || 'Terjadwal'),
+          String(s.note || ''),
+        ]);
+        piketSheet.getRange(2, 1, rowsToInsert.length, 5).setValues(rowsToInsert);
+        logAudit(actor, 'UPSERT_WEEK_PIKET', `Upsert ${rowsToInsert.length} minggu piket (${data.week})`);
+        return { ok: true, data: getDashboardData() };
+      }
+      // Jika hanya 1 minggu dikirim dan belum ada di sheet, tambahkan baris baru
+      piketSheet.appendRow([
+        String(data.week || 'WEEK 1'),
+        String(data.day || 'Minggu'),
+        String(data.assignees || '-'),
+        String(data.status || 'Terjadwal'),
+        String(data.note || ''),
+      ]);
+      logAudit(actor, 'APPEND_WEEK_PIKET', `${data.week}: ${data.assignees}`);
+      return { ok: true, data: getDashboardData() };
     }
 
     if (action === 'generateWeeklyPiket') {
