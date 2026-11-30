@@ -1100,6 +1100,10 @@
         const isAktif = r.status === 'Aktif';
         const meta = parseResidentMeta(r);
         const paid = dues.find(d => d.residentId === r.id && d.month === selectedMonth && d.status === 'Lunas');
+        const duesTrxId = `IUR-${r.id}-${selectedMonth}`.toLowerCase();
+        const duesTrx = transactions.find(t => String(t.id || '').toLowerCase() === duesTrxId);
+        const duesProofUrl = (duesTrx && duesTrx.proofUrl && duesTrx.proofUrl.startsWith(['https:', '', ''].join('/'))) ? duesTrx.proofUrl : '';
+        const duesModalTitle = `Bukti Iuran ${r.name} (${fmtMonthIndo(selectedMonth)})`;
 
         const roleBadgeHtml = meta.isMagang
           ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">🎓 Magang</span>`
@@ -1133,18 +1137,40 @@
                     ${roleBadgeHtml}
                     ${!isAktif ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 font-semibold">Non-Aktif</span>' : ''}
                   </div>
-                  <p class="text-xs text-stone-400 mt-0.5">${subText}</p>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-stone-400">
+                    <span>${subText}</span>
+                    ${duesProofUrl ? `• <button type="button" onclick="openProofModal('${escJsAttr(duesProofUrl)}', '${escJsAttr(duesModalTitle)}')" class="text-blue-600 font-bold underline hover:text-blue-800 cursor-pointer">📷 Lihat Bukti Transfer</button>` : ''}
+                  </div>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 ${statusBadgeHtml}
-                ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">Tandai Lunas</button>` : ''}
+                ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">📷 Tandai Lunas</button>` : ''}
                 ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
                 ${adminPin ? `
                   <button type="button" onclick="toggleResidentActionBox('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50" title="Atur Status Employee/Magang, Edit, atau Hapus">⚙️ Atur</button>
                 ` : ''}
               </div>
             </div>
+
+            ${(isAktif && meta.mustPay && !paid && adminPin) ? `
+              <!-- Laci Upload Bukti Transfer Iuran -->
+              <div id="duesPayBox_${escHtml(r.id)}" class="hidden mt-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex-1 space-y-1">
+                  <label class="block text-[11px] font-bold text-emerald-950">📸 Upload Bukti Transfer Iuran ${escHtml(r.name)} (${fmtRp(duesAmount)}):</label>
+                  <input id="duesProof_${escHtml(r.id)}" type="file" accept="image/*" class="w-full text-xs text-stone-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-300 file:text-xs file:font-bold file:bg-white file:text-emerald-900 hover:file:bg-emerald-50" />
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="markPaid('${escJsAttr(r.id)}')" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 shadow-sm">
+                    ✓ Simpan Lunas
+                  </button>
+                  <button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-600 text-xs font-semibold hover:bg-stone-50">
+                    Batal
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+
             ${adminPin ? `
               <div id="resActionBox_${escHtml(r.id)}" class="hidden mt-2.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -1985,23 +2011,54 @@
       });
     }
 
-    function markPaid(residentId) {
+    function toggleDuesPayBox(id) {
+      const target = document.getElementById(`duesPayBox_${id}`);
+      if (!target) return;
+      const wasHidden = target.classList.contains('hidden');
+      document.querySelectorAll('[id^="duesPayBox_"]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[id^="resActionBox_"]').forEach(el => el.classList.add('hidden'));
+      if (wasHidden) target.classList.remove('hidden');
+    }
+
+    async function markPaid(residentId) {
       if (isCrudBusy) return;
       const r = (appData?.residents || []).find(x => x.id === residentId);
       const residentName = r ? r.name : residentId;
       const monthYear = document.getElementById('monthFilter').value;
       const amount = Number(appData?.summary?.duesAmount || 80000);
-      runCrud(`Mencatat lunas ${residentName}...`, { action: 'markDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear, amount } }, (res) => {
-        if (res && res.ok) {
-          appData = res.data;
-          saveCache(appData);
-          renderDashboard();
-          showToast(`Iuran ${residentName} tercatat Lunas!`);
-        } else {
-          loadData(true);
-          showToast(res ? res.error : 'Gagal', true);
+
+      try {
+        const fileInput = document.getElementById(`duesProof_${residentId}`);
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+        let proof = null;
+        if (file) {
+          if (file.size > 15 * 1024 * 1024) {
+            return showToast('Ukuran foto bukti maksimal 15 MB', true);
+          }
+          setCrudBusy(true, `Mengompres bukti transfer ${residentName}...`);
+          proof = await compressImage(file);
+          setCrudBusy(false);
         }
-      });
+
+        runCrud(
+          proof ? `Mengunggah bukti & mencatat lunas ${residentName}...` : `Mencatat lunas ${residentName}...`,
+          { action: 'markDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear, amount, proof } },
+          (res) => {
+            if (res && res.ok) {
+              appData = res.data;
+              saveCache(appData);
+              renderDashboard();
+              showToast(`Iuran ${residentName} tercatat Lunas${proof ? ' + Bukti Transfer tersimpan' : ''}!`);
+            } else {
+              loadData(true);
+              showToast(res ? res.error : 'Gagal', true);
+            }
+          }
+        );
+      } catch (err) {
+        setCrudBusy(false);
+        showToast('Gagal memproses foto bukti: ' + (err.message || err), true);
+      }
     }
 
     function unmarkPaid(residentId) {

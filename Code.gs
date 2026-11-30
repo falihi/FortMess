@@ -659,6 +659,7 @@ function handleAction(payload) {
       }
 
       const today = todayJakarta_();
+      const proofUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, today) : '';
       duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', today, actor]);
 
       const trxId = `IUR-${residentId}-${cleanMonth}`;
@@ -666,6 +667,9 @@ function handleAction(payload) {
       const lRows = ledgerSheet.getDataRange().getValues();
       const existingTrxIdx = lRows.findIndex((r, idx) => idx >= 1 && String(r[0]).toLowerCase() === trxId.toLowerCase());
       if (existingTrxIdx !== -1) {
+        if (proofUrl && lRows[existingTrxIdx][8]) {
+          trashDriveFileByUrl_(lRows[existingTrxIdx][8]);
+        }
         ledgerSheet.getRange(existingTrxIdx + 1, 2, 1, 8).setValues([[
           today,
           'Pemasukan',
@@ -674,7 +678,7 @@ function handleAction(payload) {
           1,
           payAmount,
           actor,
-          '',
+          proofUrl || String(lRows[existingTrxIdx][8] || ''),
         ]]);
       } else {
         ledgerSheet.appendRow([
@@ -686,11 +690,11 @@ function handleAction(payload) {
           1,
           payAmount,
           actor,
-          '',
+          proofUrl,
         ]);
       }
 
-      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${cleanMonth} (${payAmount})`);
+      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${cleanMonth} (${payAmount})${proofUrl ? ' + Bukti' : ''}`);
       return { ok: true, data: getDashboardData() };
     }
 
@@ -716,6 +720,7 @@ function handleAction(payload) {
         const rowId = String(lRows[j][0] || '').trim().toLowerCase();
         const rowDesc = String(lRows[j][4] || '').trim().toLowerCase();
         if (rowId === targetId || rowDesc === targetDesc) {
+          trashDriveFileByUrl_(lRows[j][8]);
           ledgerSheet.deleteRow(j + 1);
         }
       }
