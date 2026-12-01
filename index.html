@@ -2284,7 +2284,11 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    window.onload = init;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
   </script>
 </body>
 </html>
