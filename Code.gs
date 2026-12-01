@@ -13,6 +13,10 @@ const SHEET_NAMES = {
 
 const DEFAULT_DUES_AMOUNT = 80000;
 
+function todayJakarta_() {
+  return Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+}
+
 function getDuesAmount_() {
   const saved = PropertiesService.getScriptProperties().getProperty('DUES_AMOUNT');
   return saved ? Number(saved) : DEFAULT_DUES_AMOUNT;
@@ -108,13 +112,21 @@ function ensureSheets_(ss) {
     ledgerSheet.getRange(2, 1, initialLedger.length, 9).setValues(initialLedger);
   }
 
-  // 4. Jadwal_Piket (Mingguan)
+  // 4. Jadwal_Piket (ROTG Mingguan WEEK 1..6)
   let piketSheet = ss.getSheetByName(SHEET_NAMES.PIKET);
   if (!piketSheet) {
     piketSheet = ss.insertSheet(SHEET_NAMES.PIKET);
     piketSheet.appendRow(['Minggu_Ke', 'Hari_Jadwal', 'Petugas', 'Status', 'Catatan']);
     piketSheet.getRange('A1:E1').setFontWeight('bold').setBackground('#e2e8f0');
-    piketSheet.appendRow(['Minggu Ini', 'Minggu', 'Achdi, Falih', 'Terjadwal', 'Bisa diganti ke Jumat Malam jika berhalangan']);
+    const initialPiket = [
+      ['WEEK 1', 'Minggu', 'Azzam, Topan', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 2', 'Minggu', 'Toriq, Firmansah', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 3', 'Minggu', 'Achdi, Rafli', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 4', 'Minggu', 'Falih, Dimas', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 5', 'Minggu', 'Diki, Farros', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+      ['WEEK 6', 'Minggu', 'Noviar, Anton', 'Terjadwal', 'Sesuai Poster ROTG Mess Putra'],
+    ];
+    piketSheet.getRange(2, 1, initialPiket.length, 5).setValues(initialPiket);
   }
 
   // 5. Log_Audit
@@ -151,12 +163,27 @@ function hashPin_(pin) {
   return rawHash.map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
 }
 
+/**
+ * Helper untuk mengatur / mengganti PIN Bendahara dari Apps Script Editor.
+ * Menyimpan SHA-256 hash di Script Properties (tanpa mengekspos PIN plaintext).
+ */
+function setAdminPin(newPin) {
+  const clean = String(newPin || '300MCapai').trim();
+  if (clean.length < 4) throw new Error('PIN minimal 4 karakter.');
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('ADMIN_PIN_HASH', hashPin_(clean));
+  props.deleteProperty('ADMIN_PIN');
+  props.deleteProperty('initPin');
+  logAudit('System', 'SET_ADMIN_PIN', 'PIN Bendahara diperbarui (SHA-256 hash)');
+  return 'PIN Bendahara berhasil disimpan dalam bentuk SHA-256 hash.';
+}
+
 function verifyAdmin_(pin) {
   const props = PropertiesService.getScriptProperties();
+  const savedHash = props.getProperty('ADMIN_PIN_HASH');
+  if (savedHash && hashPin_(String(pin || '')) === savedHash) return true;
   const savedPin = props.getProperty('ADMIN_PIN') || props.getProperty('initPin');
   if (savedPin) return String(pin || '') === String(savedPin);
-  const savedHash = props.getProperty('ADMIN_PIN_HASH');
-  if (savedHash) return hashPin_(String(pin || '')) === savedHash;
   return false;
 }
 
@@ -174,7 +201,7 @@ function uploadProofImage_(proof, dateStr) {
   if (bytes.length > 2 * 1024 * 1024) {
     throw new Error('Ukuran gambar maksimal 2 MB.');
   }
-  const d = (dateStr || new Date().toISOString().slice(0, 10));
+  const d = (dateStr || todayJakarta_());
   const year = d.slice(0, 4);
   const month = d.slice(0, 7);
 
@@ -212,12 +239,43 @@ function logAudit(actor, action, detail) {
 }
 
 /**
- * HTTP GET: Serve UI HTML atau JSON Data (?action=data)
+ * Mengambil gambar bukti nota langsung dari Google Drive sebagai Data URL (Base64)
+ * agar penghuni di HP bisa melihat foto di dalam modal web tanpa diminta "Pilih Akun" oleh aplikasi Google Drive.
+ */
+function getProofImage(fileIdOrUrl) {
+  try {
+    const raw = String(fileIdOrUrl || '').trim();
+    const m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/) || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    const fileId = m ? m[1] : raw;
+    if (!fileId || !/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) {
+      return { ok: false, error: 'ID file foto tidak valid.' };
+    }
+    const file = DriveApp.getFileById(fileId);
+    const blob = file.getBlob();
+    const mime = blob.getContentType() || 'image/jpeg';
+    const b64 = Utilities.base64Encode(blob.getBytes());
+    return {
+      ok: true,
+      dataUrl: `data:${mime};base64,${b64}`,
+      name: file.getName(),
+    };
+  } catch (err) {
+    return { ok: false, error: 'Gagal memuat foto nota: ' + err.message };
+  }
+}
+
+/**
+ * HTTP GET: Serve UI HTML, JSON Data (?action=data), atau Foto Nota (?action=proof&id=...)
  */
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'data') {
     return ContentService
       .createTextOutput(JSON.stringify(getDashboardData()))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  if (e && e.parameter && e.parameter.action === 'proof') {
+    return ContentService
+      .createTextOutput(JSON.stringify(getProofImage(e.parameter.id)))
       .setMimeType(ContentService.MimeType.JSON);
   }
   const initialDataJson = JSON.stringify(getDashboardData());
@@ -253,6 +311,66 @@ function doPost(e) {
 function handleAction(payload) {
   const { action, pin, data } = payload || {};
   const cache = CacheService.getScriptCache();
+
+  // Patrick Collison Self-Service Flow: Penghuni dapat mengirim foto bukti transfer mandiri tanpa PIN Bendahara
+  // (Status menjadi "Menunggu Verifikasi", saldo Buku_Kas belum bertambah sampai Bendahara klik "Terima & Lunas")
+  if (action === 'submitDuesProof') {
+    const lock = LockService.getScriptLock();
+    try {
+      lock.waitLock(10000);
+      const ss = getSpreadsheet_();
+      if (!ss.getSheetByName(SHEET_NAMES.LEDGER)) ensureSheets_(ss);
+      const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
+      const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
+      const { residentId, monthYear, proof } = data || {};
+      const cleanMonth = String(monthYear || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(cleanMonth)) {
+        return { ok: false, error: 'Periode bulan iuran tidak valid.' };
+      }
+      if (!proof || !proof.base64) {
+        return { ok: false, error: 'Silakan pilih foto screenshot bukti transfer terlebih dahulu.' };
+      }
+
+      const rRows = resSheet.getDataRange().getValues();
+      const foundRes = rRows.slice(1).find(r => String(r[0]) === String(residentId));
+      if (!foundRes) return { ok: false, error: 'Data penghuni tidak ditemukan.' };
+      const residentName = String(foundRes[1] || '').trim();
+      if (/^\[MAGANG_FREE\]/i.test(String(foundRes[4] || ''))) {
+        return { ok: false, error: `${residentName} berstatus Bebas Iuran.` };
+      }
+
+      const today = todayJakarta_();
+      const transferDate = (data.paidAt && /^\d{4}-\d{2}-\d{2}$/.test(String(data.paidAt).trim()))
+        ? String(data.paidAt).trim()
+        : today;
+      const payAmount = getDuesAmount_();
+      const dRows = duesSheet.getDataRange().getValues();
+      for (let i = 1; i < dRows.length; i++) {
+        if (String(dRows[i][0]) === String(residentId) && fmtMonth_(dRows[i][2]) === cleanMonth) {
+          if (dRows[i][4] === 'Lunas') {
+            return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah berstatus Lunas.` };
+          }
+          // Jika sudah ada baris Menunggu Verifikasi sebelumnya, timpa fotonya
+          const oldMeta = String(dRows[i][6] || '');
+          if (oldMeta.startsWith('PENDING|')) {
+            trashDriveFileByUrl_(oldMeta.slice(8));
+          }
+          const proofUrl = uploadProofImage_(proof, transferDate);
+          duesSheet.getRange(i + 1, 4, 1, 4).setValues([[payAmount, 'Menunggu Verifikasi', transferDate, `PENDING|${proofUrl}`]]);
+          logAudit(residentName, 'SUBMIT_DUES_PROOF', `Upload ulang bukti transfer ${cleanMonth} (tgl transfer ${transferDate})`);
+          return { ok: true, data: getDashboardData() };
+        }
+      }
+
+      const proofUrl = uploadProofImage_(proof, transferDate);
+      duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Menunggu Verifikasi', transferDate, `PENDING|${proofUrl}`]);
+      logAudit(residentName, 'SUBMIT_DUES_PROOF', `Kirim bukti transfer mandiri ${cleanMonth} (tgl transfer ${transferDate})`);
+      return { ok: true, data: getDashboardData() };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   const failKey = 'PIN_FAIL_COUNT';
   const fails = Number(cache.get(failKey) || 0);
   if (!verifyAdmin_(pin)) {
@@ -315,9 +433,24 @@ function handleAction(payload) {
       return { ok: true, data: getDashboardData() };
     }
 
+    if (action === 'changeAdminPin') {
+      const newPin = String(data.newPin || '').trim();
+      if (newPin.length < 4) return { ok: false, error: 'PIN baru minimal 4 karakter.' };
+      setAdminPin(newPin);
+      logAudit(actor, 'CHANGE_ADMIN_PIN', 'PIN Bendahara diubah melalui dashboard');
+      return { ok: true, data: getDashboardData() };
+    }
+
     if (action === 'saveCategories') {
-      const cats = Array.isArray(data.categories) ? data.categories.map(c => String(c).trim()).filter(Boolean) : [];
-      if (cats.length === 0) return { ok: false, error: 'Minimal harus ada 1 kategori.' };
+      const rawCats = Array.isArray(data.categories) ? data.categories.map(c => String(c).trim()).filter(Boolean) : [];
+      const seen = new Set();
+      const cats = rawCats.filter(c => {
+        const lower = c.toLowerCase();
+        if (lower === 'iuran bulanan' || seen.has(lower)) return false;
+        seen.add(lower);
+        return true;
+      });
+      if (cats.length === 0) return { ok: false, error: 'Minimal harus ada 1 kategori selain Iuran Bulanan.' };
       PropertiesService.getScriptProperties().setProperty('CATEGORIES', JSON.stringify(cats));
       logAudit(actor, 'SAVE_CATEGORIES', `Kategori diperbarui: ${cats.join(', ')}`);
       return { ok: true, data: getDashboardData() };
@@ -329,13 +462,15 @@ function handleAction(payload) {
       if (!name) return { ok: false, error: 'Nama penghuni wajib diisi.' };
       const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = resSheet.getDataRange().getValues().slice(1);
+      const exists = rows.some(r => String(r[1] || '').trim().toLowerCase() === name.toLowerCase());
+      if (exists) return { ok: false, error: `Penghuni bernama "${name}" sudah terdaftar.` };
       let maxNum = 0;
       rows.forEach(r => {
         const m = String(r[0] || '').match(/\d+/);
         if (m) maxNum = Math.max(maxNum, Number(m[0]));
       });
       const id = 'R' + String(maxNum + 1).padStart(2, '0');
-      resSheet.appendRow([id, name, 'Aktif', new Date().toISOString().slice(0, 10), note]);
+      resSheet.appendRow([id, name, 'Aktif', todayJakarta_(), note]);
       logAudit(actor, 'ADD_RESIDENT', `Tambah penghuni: ${name} (${id})`);
       return { ok: true, data: getDashboardData() };
     }
@@ -346,18 +481,54 @@ function handleAction(payload) {
       if (!name) return { ok: false, error: 'Nama penghuni wajib diisi.' };
       const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = resSheet.getDataRange().getValues();
+      const duplicate = rows.slice(1).some(r => String(r[0]) !== String(data.id) && String(r[1] || '').trim().toLowerCase() === name.toLowerCase());
+      if (duplicate) return { ok: false, error: `Nama "${name}" sudah dipakai penghuni lain.` };
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][0]) === String(data.id)) {
-          const oldName = rows[i][1];
+          const oldName = String(rows[i][1] || '').trim();
           resSheet.getRange(i + 1, 2).setValue(name);
           resSheet.getRange(i + 1, 5).setValue(note);
-          // Sinkronkan nama di Matriks_Iuran
-          const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
-          if (duesSheet && duesSheet.getLastRow() >= 2) {
-            const dRows = duesSheet.getDataRange().getValues();
-            for (let j = 1; j < dRows.length; j++) {
-              if (String(dRows[j][0]) === String(data.id)) {
-                duesSheet.getRange(j + 1, 2).setValue(name);
+          if (oldName && oldName !== name) {
+            // 1. Sinkronkan nama di Matriks_Iuran
+            const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
+            if (duesSheet && duesSheet.getLastRow() >= 2) {
+              const dRows = duesSheet.getDataRange().getValues();
+              for (let j = 1; j < dRows.length; j++) {
+                if (String(dRows[j][0]) === String(data.id)) {
+                  duesSheet.getRange(j + 1, 2).setValue(name);
+                }
+              }
+            }
+            // 2. Sinkronkan keterangan "Iuran {Nama} ({YYYY-MM})" di Buku_Kas
+            const ledgerSheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
+            if (ledgerSheet && ledgerSheet.getLastRow() >= 2) {
+              const lRows = ledgerSheet.getDataRange().getValues();
+              const prefix = `IUR-${data.id}-`.toLowerCase();
+              for (let k = 1; k < lRows.length; k++) {
+                const trxId = String(lRows[k][0] || '').toLowerCase();
+                if (trxId.startsWith(prefix)) {
+                  const monthPart = String(lRows[k][0]).slice(prefix.length);
+                  ledgerSheet.getRange(k + 1, 5).setValue(`Iuran ${name} (${monthPart})`);
+                }
+              }
+            }
+            // 3. Sinkronkan nama di Jadwal_Piket jika penghuni tersebut ada di dalam tim
+            const piketSheet = ss.getSheetByName(SHEET_NAMES.PIKET);
+            if (piketSheet && piketSheet.getLastRow() >= 2) {
+              const pRows = piketSheet.getDataRange().getValues();
+              for (let p = 1; p < pRows.length; p++) {
+                const members = String(pRows[p][2] || '').split(',').map(s => s.trim()).filter(Boolean);
+                let changed = false;
+                const updatedMembers = members.map(m => {
+                  if (m.toLowerCase() === oldName.toLowerCase()) {
+                    changed = true;
+                    return name;
+                  }
+                  return m;
+                });
+                if (changed) {
+                  piketSheet.getRange(p + 1, 3).setValue(updatedMembers.join(', '));
+                }
               }
             }
           }
@@ -408,13 +579,16 @@ function handleAction(payload) {
     }
 
     if (action === 'addTransaction') {
+      if (String(data.category || '').trim().toLowerCase() === 'iuran bulanan') {
+        return { ok: false, error: 'Untuk mencatat Iuran Bulanan, silakan klik tombol "Tandai Lunas" di tab Cek Iuran.' };
+      }
       const sheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
       const id = 'TRX-' + Date.now().toString().slice(-6);
       const qty = data.qty !== '' && data.qty != null ? Math.max(Number(data.qty) || 1, 1) : '';
       const nominal = Number(data.nominal) || 0;
       if (nominal <= 0) return { ok: false, error: 'Nominal harus lebih dari 0.' };
 
-      const trxDate = data.date || new Date().toISOString().slice(0, 10);
+      const trxDate = data.date || todayJakarta_();
       const proofUrl = data.proof ? uploadProofImage_(data.proof, trxDate) : '';
 
       sheet.appendRow([
@@ -433,6 +607,12 @@ function handleAction(payload) {
     }
 
     if (action === 'updateTransaction') {
+      if (
+        String(data.id || '').toUpperCase().startsWith('IUR-') ||
+        String(data.category || '').trim().toLowerCase() === 'iuran bulanan'
+      ) {
+        return { ok: false, error: 'Transaksi Iuran Bulanan dikelola otomatis dari tab Cek Iuran (Tandai Lunas / Batal Lunas).' };
+      }
       const sheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
       const rows = sheet.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
@@ -441,7 +621,7 @@ function handleAction(payload) {
           const nominal = Number(data.nominal) || 0;
           if (nominal <= 0) return { ok: false, error: 'Nominal harus lebih dari 0.' };
 
-          const trxDate = data.date || fmtDate_(rows[i][1]) || new Date().toISOString().slice(0, 10);
+          const trxDate = data.date || fmtDate_(rows[i][1]) || todayJakarta_();
           let proofUrl = String(rows[i][8] || '');
 
           if (data.proof && data.proof.base64) {
@@ -509,33 +689,98 @@ function handleAction(payload) {
     if (action === 'markDuesPaid') {
       const duesSheet = ss.getSheetByName(SHEET_NAMES.DUES);
       const ledgerSheet = ss.getSheetByName(SHEET_NAMES.LEDGER);
+      const resSheet = ss.getSheetByName(SHEET_NAMES.RESIDENTS);
       const rows = duesSheet.getDataRange().getValues();
-      const { residentId, residentName, monthYear, amount } = data;
-      const payAmount = Number(amount) || getDuesAmount_();
+      const { residentId, monthYear, amount } = data;
+      const cleanMonth = String(monthYear || '').trim();
+      if (!/^\d{4}-\d{2}$/.test(cleanMonth)) {
+        return { ok: false, error: 'Periode bulan iuran tidak valid (format wajib YYYY-MM).' };
+      }
 
-      for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === monthYear && rows[i][4] === 'Lunas') {
-          return { ok: false, error: `Iuran ${residentName} bulan ${monthYear} sudah tercatat Lunas.` };
+      // Ambil nama kanonikal & cek status Magang Bebas Iuran langsung dari Master_Penghuni
+      let residentName = String(data.residentName || residentId || '').trim();
+      if (resSheet && resSheet.getLastRow() >= 2) {
+        const rRows = resSheet.getDataRange().getValues();
+        const foundRes = rRows.slice(1).find(r => String(r[0]) === String(residentId));
+        if (!foundRes) return { ok: false, error: 'Data penghuni tidak ditemukan di Master_Penghuni.' };
+        residentName = String(foundRes[1] || residentName).trim();
+        const noteStr = String(foundRes[4] || '');
+        if (/^\[MAGANG_FREE\]/i.test(noteStr)) {
+          return { ok: false, error: `${residentName} berstatus Magang (Bebas Iuran) sehingga tidak memiliki tagihan.` };
         }
       }
 
-      const today = new Date().toISOString().slice(0, 10);
-      duesSheet.appendRow([residentId, residentName, String(monthYear), payAmount, 'Lunas', today, actor]);
+      const payAmount = Number(amount) || getDuesAmount_();
+      const today = todayJakarta_();
+      let pendingRowIdx = -1;
+      let existingPendingProofUrl = '';
+      let existingPaidDate = '';
 
-      const trxId = `IUR-${residentId}-${monthYear}`;
-      ledgerSheet.appendRow([
-        trxId,
-        today,
-        'Pemasukan',
-        'Iuran Bulanan',
-        `Iuran ${residentName} (${monthYear})`,
-        1,
-        payAmount,
-        actor,
-        '',
-      ]);
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]) === String(residentId) && fmtMonth_(rows[i][2]) === cleanMonth) {
+          if (rows[i][4] === 'Lunas' && !data.onlyAttachProof) {
+            return { ok: false, error: `Iuran ${residentName} bulan ${cleanMonth} sudah tercatat Lunas.` };
+          }
+          pendingRowIdx = i + 1;
+          existingPaidDate = fmtDate_(rows[i][5]);
+          const metaCol = String(rows[i][6] || '');
+          if (metaCol.startsWith('PENDING|')) {
+            existingPendingProofUrl = metaCol.slice(8);
+          }
+          break;
+        }
+      }
 
-      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${monthYear} (${payAmount})`);
+      // Gunakan tanggal transfer dari form, atau tanggal transfer yang diinput penghuni saat Kirim Bukti, atau hari ini
+      const transferDate = (data.paidAt && /^\d{4}-\d{2}-\d{2}$/.test(String(data.paidAt).trim()))
+        ? String(data.paidAt).trim()
+        : (existingPaidDate || today);
+
+      const uploadedUrl = (data.proof && data.proof.base64) ? uploadProofImage_(data.proof, transferDate) : '';
+      if (uploadedUrl && existingPendingProofUrl) {
+        trashDriveFileByUrl_(existingPendingProofUrl);
+      }
+      const proofUrl = uploadedUrl || existingPendingProofUrl;
+
+      if (pendingRowIdx !== -1) {
+        duesSheet.getRange(pendingRowIdx, 4, 1, 4).setValues([[payAmount, 'Lunas', transferDate, actor]]);
+      } else {
+        duesSheet.appendRow([residentId, residentName, cleanMonth, payAmount, 'Lunas', transferDate, actor]);
+      }
+
+      const trxId = `IUR-${residentId}-${cleanMonth}`;
+      // Cegah duplikasi baris Buku_Kas jika ID transaksi sudah pernah ada
+      const lRows = ledgerSheet.getDataRange().getValues();
+      const existingTrxIdx = lRows.findIndex((r, idx) => idx >= 1 && String(r[0]).toLowerCase() === trxId.toLowerCase());
+      if (existingTrxIdx !== -1) {
+        if (proofUrl && lRows[existingTrxIdx][8] && lRows[existingTrxIdx][8] !== proofUrl) {
+          trashDriveFileByUrl_(lRows[existingTrxIdx][8]);
+        }
+        ledgerSheet.getRange(existingTrxIdx + 1, 2, 1, 8).setValues([[
+          transferDate,
+          'Pemasukan',
+          'Iuran Bulanan',
+          `Iuran ${residentName} (${cleanMonth})`,
+          1,
+          payAmount,
+          actor,
+          proofUrl || String(lRows[existingTrxIdx][8] || ''),
+        ]]);
+      } else {
+        ledgerSheet.appendRow([
+          trxId,
+          transferDate,
+          'Pemasukan',
+          'Iuran Bulanan',
+          `Iuran ${residentName} (${cleanMonth})`,
+          1,
+          payAmount,
+          actor,
+          proofUrl,
+        ]);
+      }
+
+      logAudit(actor, 'MARK_DUES_PAID', `${residentName} - ${cleanMonth} (${payAmount})${proofUrl ? ' + Bukti' : ''}`);
       return { ok: true, data: getDashboardData() };
     }
 
@@ -545,11 +790,15 @@ function handleAction(payload) {
       const { residentId, residentName, monthYear } = data;
       const dRows = duesSheet.getDataRange().getValues();
       let found = false;
+      // Hapus seluruh baris jika sempat ada duplikat di Matriks_Iuran atau Buku_Kas
       for (let i = dRows.length - 1; i >= 1; i--) {
         if (String(dRows[i][0]) === String(residentId) && fmtMonth_(dRows[i][2]) === monthYear) {
+          const metaCol = String(dRows[i][6] || '');
+          if (metaCol.startsWith('PENDING|')) {
+            trashDriveFileByUrl_(metaCol.slice(8));
+          }
           duesSheet.deleteRow(i + 1);
           found = true;
-          break;
         }
       }
       if (!found) return { ok: false, error: 'Data lunas tidak ditemukan.' };
@@ -561,8 +810,8 @@ function handleAction(payload) {
         const rowId = String(lRows[j][0] || '').trim().toLowerCase();
         const rowDesc = String(lRows[j][4] || '').trim().toLowerCase();
         if (rowId === targetId || rowDesc === targetDesc) {
+          trashDriveFileByUrl_(lRows[j][8]);
           ledgerSheet.deleteRow(j + 1);
-          break;
         }
       }
 
@@ -604,7 +853,32 @@ function handleAction(payload) {
           return { ok: true, data: getDashboardData() };
         }
       }
-      return { ok: false, error: 'Minggu piket tidak ditemukan di sheet. Klik "Acak Jadwal 1 Bulan" terlebih dahulu.' };
+      // Fallback upsert: jika baris WEEK belum ada di sheet tapi schedules lengkap dikirim, simpan semua
+      if (Array.isArray(data.schedules) && data.schedules.length > 0) {
+        if (piketSheet.getLastRow() >= 2) {
+          piketSheet.deleteRows(2, piketSheet.getLastRow() - 1);
+        }
+        const rowsToInsert = data.schedules.map(s => [
+          String(s.week || s.weekLabel || ''),
+          String(s.day || 'Minggu'),
+          String(s.assignees || '-'),
+          String(s.status || 'Terjadwal'),
+          String(s.note || ''),
+        ]);
+        piketSheet.getRange(2, 1, rowsToInsert.length, 5).setValues(rowsToInsert);
+        logAudit(actor, 'UPSERT_WEEK_PIKET', `Upsert ${rowsToInsert.length} minggu piket (${data.week})`);
+        return { ok: true, data: getDashboardData() };
+      }
+      // Jika hanya 1 minggu dikirim dan belum ada di sheet, tambahkan baris baru
+      piketSheet.appendRow([
+        String(data.week || 'WEEK 1'),
+        String(data.day || 'Minggu'),
+        String(data.assignees || '-'),
+        String(data.status || 'Terjadwal'),
+        String(data.note || ''),
+      ]);
+      logAudit(actor, 'APPEND_WEEK_PIKET', `${data.week}: ${data.assignees}`);
+      return { ok: true, data: getDashboardData() };
     }
 
     if (action === 'generateWeeklyPiket') {
@@ -722,14 +996,19 @@ function getDashboardData() {
       note: String(r[4] || ''),
     }));
 
-    const dues = duesRows.slice(1).filter(r => r[0]).map(r => ({
-      residentId: String(r[0]),
-      name: String(r[1] || ''),
-      month: fmtMonth_(r[2]),
-      amount: Number(r[3]) || 0,
-      status: String(r[4] || ''),
-      paidAt: fmtDate_(r[5]),
-    }));
+    const dues = duesRows.slice(1).filter(r => r[0]).map(r => {
+      const metaCol = String(r[6] || '');
+      const pendingProofUrl = metaCol.startsWith('PENDING|') ? metaCol.slice(8) : '';
+      return {
+        residentId: String(r[0]),
+        name: String(r[1] || ''),
+        month: fmtMonth_(r[2]),
+        amount: Number(r[3]) || 0,
+        status: String(r[4] || ''),
+        paidAt: fmtDate_(r[5]),
+        proofUrl: pendingProofUrl,
+      };
+    });
 
     let totalIncome = 0;
     let totalExpense = 0;

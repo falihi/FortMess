@@ -8,6 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body class="bg-[#f7f6f2] text-stone-800 min-h-screen antialiased pb-12">
@@ -26,10 +27,13 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="roleBadge" class="text-xs px-3 py-1.5 rounded-full bg-white/10 text-stone-200 font-medium border border-white/10">👀 Mode Lihat Saja</span>
+        <button id="btnAdminSettingsToggle" type="button" onclick="toggleAdminSettings()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-white/10 text-stone-200 hover:bg-white/20 border border-white/15 font-semibold transition">
+          ⚙️ Pengaturan
+        </button>
         <button id="btnAdminAuth" type="button" onclick="togglePinBox()" class="text-xs px-4 py-2 rounded-full bg-emerald-500 text-stone-950 font-bold hover:bg-emerald-400 transition">
           🔐 Masuk Bendahara
         </button>
-        <button id="btnAdminLogout" type="button" onclick="logoutAdmin()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-white/10 text-stone-200 hover:bg-white/20 border border-white/15 font-semibold transition">
+        <button id="btnAdminLogout" type="button" onclick="logoutAdmin()" class="hidden text-xs px-3.5 py-1.5 rounded-full bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 border border-rose-400/30 font-semibold transition">
           Keluar
         </button>
         <form id="pinLoginForm" onsubmit="submitPinLogin(event)" class="hidden flex items-center gap-1.5 bg-white/10 p-1 rounded-full border border-white/15">
@@ -40,8 +44,70 @@
       </div>
     </header>
 
+    <!-- Panel Pengaturan Bendahara (Collapsible dari Header, Tidak Nyempil di Tab Piket) -->
+    <section id="adminSettingsPanel" class="hidden bg-white p-5 rounded-2xl border border-stone-200 shadow-sm space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div>
+          <h2 class="text-sm font-extrabold text-stone-900">⚙️ Pengaturan Tarif, Rekening & PIN Bendahara</h2>
+          <p id="sheetInfoText" class="text-xs text-stone-500 mt-0.5">Mengecek koneksi Google Sheet...</p>
+        </div>
+        <button type="button" onclick="toggleAdminSettings()" class="text-xs px-2.5 py-1 rounded-lg border border-stone-200 text-stone-500 hover:bg-stone-50">Tutup ✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Tarif Iuran Bulanan (Rp)</label>
+          <div class="flex gap-1.5">
+            <input id="inputDuesAmount" type="number" min="1000" placeholder="80000" class="flex-1 min-w-0 px-3 py-2 text-sm font-bold rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="updateDuesAmount()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Simpan</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Nomor Rekening Bendahara</label>
+          <div class="flex gap-1.5">
+            <input id="inputPaymentInfo" type="text" placeholder="BCA 1234567890 a.n. Farros" class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="updatePaymentInfo()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Simpan</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-stone-500 mb-1">Ganti PIN Bendahara</label>
+          <div class="flex gap-1.5">
+            <input id="inputNewAdminPin" type="password" placeholder="PIN baru (min. 4 digit)" class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
+            <button type="button" onclick="changeAdminPinUI()" class="px-3 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800 shrink-0">Ubah</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Toast Notification -->
     <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white transition"></div>
+
+    <!-- Modal Popup Foto Nota (Buka Langsung di Web Tanpa Pindah ke App Google Drive / Tanpa Pilih Akun di HP) -->
+    <div id="proofModal" onclick="closeProofModal(event)" class="hidden fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+      <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-stone-200 flex flex-col max-h-[90vh]">
+        <div class="px-4 py-3.5 bg-stone-900 text-white flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">📷 Bukti Nota / Struk Kas</p>
+            <h3 id="proofModalTitle" class="text-sm font-extrabold truncate">Foto Nota</h3>
+          </div>
+          <button type="button" onclick="closeProofModal()" class="w-8 h-8 rounded-full bg-white/10 text-white hover:bg-white/20 inline-flex items-center justify-center font-bold text-sm shrink-0">✕</button>
+        </div>
+        <div class="p-3 sm:p-4 bg-stone-100 flex-1 overflow-auto flex flex-col items-center justify-center min-h-[260px]">
+          <div id="proofModalLoading" class="text-xs font-semibold text-stone-500 py-12 flex flex-col items-center gap-2">
+            <svg class="animate-spin h-6 w-6 text-stone-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span>Memuat foto nota...</span>
+          </div>
+          <img id="proofModalImg" src="" alt="Bukti Nota" class="hidden max-h-[68vh] w-auto rounded-2xl shadow-md object-contain bg-white" />
+          <p id="proofModalError" class="hidden text-xs text-rose-600 font-semibold py-8 text-center"></p>
+        </div>
+        <div class="px-4 py-3 bg-white border-t border-stone-200 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-stone-400">Ditampilkan langsung tanpa login Google Drive</span>
+          <button type="button" onclick="closeProofModal()" class="px-4 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-bold hover:bg-stone-800">Tutup</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Global CRUD Loading Pill (Anti-Double-Click Indicator) -->
     <div id="crudLoader" class="hidden fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-stone-900 text-white text-xs font-semibold shadow-2xl border border-stone-700">
@@ -59,26 +125,26 @@
     </div>
 
     <main id="mainContent" class="space-y-5">
-      <!-- Ringkasan Keuangan (Bahasa Awam & Finance Jelas) -->
+      <!-- Ringkasan Keuangan (Steve Schoger Refactoring UI: Tabular Nums & Clear Visual Hierarchy) -->
       <section class="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div class="sm:col-span-2 bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm flex flex-col justify-between">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-stone-500">💰 UANG KAS TERSEDIA (SALDO SAAT INI)</span>
+            <span class="text-xs font-semibold tracking-wide text-stone-500">💰 UANG KAS TERSEDIA (SALDO SAAT INI)</span>
             <span id="badgeHealth" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">Aman</span>
           </div>
-          <p id="valBalance" class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-2">Rp 0</p>
-          <p id="valProjected" class="text-xs text-stone-500 mt-2">Estimasi jika semua lunas bulan ini: <strong class="text-stone-800">Rp 0</strong></p>
+          <p id="valBalance" class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-2 tabular-nums tracking-tight">Rp 0</p>
+          <p id="valProjected" class="text-xs text-stone-500 mt-2 tabular-nums">Estimasi jika semua lunas bulan ini: <strong class="text-stone-800">Rp 0</strong></p>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm flex flex-col justify-between">
-          <span class="text-xs font-semibold text-stone-500">📥 TOTAL UANG MASUK</span>
-          <p id="valIncome" class="text-xl font-extrabold text-emerald-700 mt-2">Rp 0</p>
+          <span class="text-xs font-semibold tracking-wide text-stone-500">📥 TOTAL UANG MASUK</span>
+          <p id="valIncome" class="text-xl font-extrabold text-emerald-700 mt-2 tabular-nums tracking-tight">Rp 0</p>
           <p class="text-[11px] text-stone-400 mt-1">Akumulasi pemasukan & iuran</p>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-stone-200/90 shadow-sm flex flex-col justify-between">
-          <span class="text-xs font-semibold text-stone-500">📤 TOTAL UANG KELUAR</span>
-          <p id="valExpense" class="text-xl font-extrabold text-rose-600 mt-2">Rp 0</p>
+          <span class="text-xs font-semibold tracking-wide text-stone-500">📤 TOTAL UANG KELUAR</span>
+          <p id="valExpense" class="text-xl font-extrabold text-rose-600 mt-2 tabular-nums tracking-tight">Rp 0</p>
           <p class="text-[11px] text-stone-400 mt-1">Belanja listrik, galon, gas, dll</p>
         </div>
       </section>
@@ -131,6 +197,15 @@
               <button type="button" id="btnTypeOut" onclick="setTrxType('Pengeluaran')" class="py-2.5 rounded-xl text-sm font-semibold transition bg-stone-900 text-white">
                 - Uang Keluar (Pengeluaran)
               </button>
+            </div>
+
+            <!-- Luke Wroblewski Mobile-First Quick Preset Chips (1-Tap Isi Otomatis di HP) -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span class="text-[11px] font-semibold text-stone-400 mr-1">⚡ Isi Cepat:</span>
+              <button type="button" onclick="applyQuickPreset('Air Galon', 'Air Galon', 3)" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold hover:bg-stone-100 active:scale-95 transition">💧 Air Galon (×3)</button>
+              <button type="button" onclick="applyQuickPreset('Gas', 'GAS', 1)" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold hover:bg-stone-100 active:scale-95 transition">🔥 Tabung Gas</button>
+              <button type="button" onclick="applyQuickPreset('Token Listrik', 'Token Listrik Mess', 1)" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold hover:bg-stone-100 active:scale-95 transition">⚡ Token Listrik</button>
+              <button type="button" onclick="applyQuickPreset('Kebersihan', 'Sabun & Alat Kebersihan', 1)" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold hover:bg-stone-100 active:scale-95 transition">🧹 Kebersihan</button>
             </div>
 
             <!-- Tanggal & Qty -->
@@ -196,22 +271,30 @@
           </form>
         </section>
 
-        <!-- Filter Bulan & Rekap Periode Terpilih -->
+        <!-- Filter Bulan, Kotak Cari Cepat (Steve Krug) & Rekap Periode Terpilih -->
         <section class="space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-2xl border border-stone-200/90 shadow-sm">
-            <div class="flex items-center gap-2 flex-1 min-w-[200px]">
-              <span class="text-xs font-semibold text-stone-500 shrink-0">📅 Pilih Bulan:</span>
-              <select id="ledgerMonthFilter" onchange="renderDashboard()" class="flex-1 px-3 py-2 text-sm font-semibold rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-stone-400">
-                <option value="ALL">Semua Bulan (Keseluruhan)</option>
-              </select>
+          <div class="flex flex-wrap items-center justify-between gap-2.5 bg-white p-3.5 rounded-2xl border border-stone-200/90 shadow-sm">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-stone-500 shrink-0">📅 Bulan:</span>
+                <select id="ledgerMonthFilter" onchange="renderDashboard()" class="px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-stone-400">
+                  <option value="ALL">Semua Bulan (Keseluruhan)</option>
+                </select>
+              </div>
+              <div class="relative flex-1 min-w-[160px]">
+                <input id="ledgerSearchInput" type="search" oninput="renderDashboard()" placeholder="🔍 Cari galon, gas, listrik, nama..." class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50/70 focus:bg-white focus:outline-none focus:border-stone-400" />
+              </div>
             </div>
             <div class="flex items-center gap-3 text-xs">
-              <span id="periodSummaryText" class="text-stone-600 font-medium"></span>
+              <span id="periodSummaryText" class="text-stone-600 font-medium tabular-nums"></span>
               <button type="button" onclick="exportCsv()" class="px-3.5 py-2 text-xs font-semibold rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 shrink-0">
                 ⬇️ Unduh Excel (CSV)
               </button>
             </div>
           </div>
+
+          <!-- Patrick Collison Mini-Analytics Bar: Rincian Pengeluaran per Kategori -->
+          <div id="categoryBreakdownBar" class="hidden flex-wrap items-center gap-2 bg-white px-3.5 py-2.5 rounded-2xl border border-stone-200/80 shadow-xs text-xs"></div>
 
           <!-- Tabel Buku Kas Finance Standard -->
           <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm overflow-x-auto">
@@ -257,25 +340,31 @@
             </div>
           </div>
 
-          <!-- Tombol Copy WA & Tambah Penghuni (Khusus Bendahara) -->
-          <div id="residentAdminToolbar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span class="text-xs font-bold text-stone-700">Kelola Daftar Penghuni Mes:</span>
-            <button type="button" onclick="copyWaReminder()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700">
+          <!-- Steve Krug 1-Click Filter Pills & Tombol Copy WA -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div id="residentFilterPills" class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-filter="ALL" onclick="setResidentFilter('ALL')" class="text-xs px-3 py-1.5 rounded-xl font-bold bg-stone-900 text-white shadow-sm">Semua</button>
+              <button type="button" data-filter="UNPAID" onclick="setResidentFilter('UNPAID')" class="text-xs px-3 py-1.5 rounded-xl font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200">⏳ Belum Bayar</button>
+              <button type="button" data-filter="PENDING" onclick="setResidentFilter('PENDING')" class="text-xs px-3 py-1.5 rounded-xl font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200">🟠 Menunggu Dicek</button>
+              <button type="button" data-filter="PAID" onclick="setResidentFilter('PAID')" class="text-xs px-3 py-1.5 rounded-xl font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200">✅ Sudah Lunas</button>
+              <button type="button" data-filter="FREE" onclick="setResidentFilter('FREE')" class="text-xs px-3 py-1.5 rounded-xl font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200">✨ Bebas Iuran</button>
+            </div>
+            <button type="button" onclick="copyWaReminder()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
               📲 Salin Pesan Tagihan WA
             </button>
           </div>
 
-          <!-- Form Tambah/Edit Penghuni (Khusus Bendahara) -->
-          <form id="residentForm" onsubmit="submitResident(event)" class="hidden grid grid-cols-1 sm:grid-cols-6 gap-2 p-3.5 rounded-xl bg-amber-50/60 border border-amber-200">
+          <!-- Form Tambah/Edit Penghuni (Khusus Bendahara - Bersih & Rapi) -->
+          <form id="residentForm" onsubmit="submitResident(event)" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-xl bg-stone-50 border border-stone-200">
             <input type="hidden" id="editResId" value="" />
-            <input id="resName" type="text" placeholder="Nama penghuni baru..." required class="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none" />
-            <select id="resRoleType" class="px-2.5 py-2 text-xs font-semibold rounded-lg border border-stone-300 bg-white focus:outline-none">
+            <input id="resName" type="text" placeholder="Nama penghuni..." required class="sm:col-span-4 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500" />
+            <select id="resRoleType" class="sm:col-span-3 px-2.5 py-2 text-xs font-semibold rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500">
               <option value="EMPLOYEE">💼 Employee (Wajib Bayar)</option>
               <option value="MAGANG_FREE">🎓 Magang (Bebas Iuran)</option>
               <option value="MAGANG_PAID">🎓 Magang (Wajib Bayar)</option>
             </select>
-            <input id="resNote" type="text" placeholder="Kamar / Ket (opsional)" class="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none" />
-            <div class="flex gap-1.5">
+            <input id="resNote" type="text" placeholder="Kamar / Catatan (opsional)" class="sm:col-span-3 px-3 py-2 text-xs rounded-lg border border-stone-300 bg-white focus:outline-none focus:border-stone-500" />
+            <div class="sm:col-span-2 flex gap-1.5">
               <button id="btnSubmitRes" type="submit" class="flex-1 py-2 px-3 rounded-lg bg-stone-900 text-white text-xs font-bold hover:bg-stone-800">+ Tambah</button>
               <button id="btnCancelRes" type="button" onclick="cancelEditResident()" class="hidden py-2 px-2.5 rounded-lg border border-stone-300 bg-white text-xs text-stone-600">Batal</button>
             </div>
@@ -294,10 +383,21 @@
               <h2 class="text-base sm:text-lg font-extrabold text-stone-900">🏰 ROTG & JADWAL PIKET MESS PUTRA</h2>
               <p id="piketStatsText" class="text-xs text-stone-500">Setiap minggu bertugas 2 orang (jika ganjil, 1 tim berisi 3 orang)</p>
             </div>
-            <div id="piketAdminBtns" class="hidden flex flex-wrap items-center gap-2">
-              <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-4 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
-                🎲 Acak Ulang Tim Piket
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="copyPiketWa()" class="text-xs px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold hover:bg-emerald-100 shadow-sm">
+                📲 Salin Jadwal Piket WA
               </button>
+              <div id="piketAdminBtns" class="hidden flex flex-wrap items-center gap-2">
+                <button type="button" onclick="addPiketWeek()" class="text-xs px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">
+                  + Tambah Week
+                </button>
+                <button type="button" onclick="setPosterDefaultPiket()" class="text-xs px-3.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-800 font-bold hover:bg-stone-50 shadow-sm">
+                  📋 Set Sesuai Poster (Week 1–6)
+                </button>
+                <button type="button" onclick="generateMonthlyPiketUI()" class="text-xs px-3.5 py-2 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">
+                  🎲 Bagi Otomatis dari Penghuni Aktif
+                </button>
+              </div>
             </div>
           </div>
 
@@ -330,44 +430,77 @@
             🔄 JADWAL BERPUTAR DARI WEEK 1 SAMPAI WEEK AKHIR, LALU REPEAT LAGI.
           </div>
         </section>
-
-        <!-- Pengaturan Bendahara (Tarif, Rekening, Koneksi Sheet) -->
-        <section id="adminSettingsPanel" class="hidden bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-4">
-          <div>
-            <h2 class="text-sm font-extrabold text-stone-900">⚙️ Pengaturan Tarif, Rekening & Database</h2>
-            <p id="sheetInfoText" class="text-xs text-stone-500 mt-0.5">Mengecek koneksi Google Sheet...</p>
-          </div>
-          <!--Pengaturan Tarif & Rekening dipindah langsung di sini agar 1 pintu, tanpa kotak "Hubungkan Sheet" yang duplikat-->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Tarif Iuran Bulanan per Orang (Rp)</label>
-              <div class="flex gap-2">
-                <input id="inputDuesAmount" type="number" min="1000" placeholder="80000" class="flex-1 px-3.5 py-2 text-sm font-bold rounded-xl border border-stone-200 bg-stone-50" />
-                <button type="button" onclick="updateDuesAmount()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Simpan Tarif</button>
-              </div>
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-stone-500 mb-1">Info Nomor Rekening Bendahara</label>
-              <div class="flex gap-2">
-                <input id="inputPaymentInfo" type="text" placeholder="Contoh: BCA 1234567890 a.n. Falih" class="flex-1 px-3.5 py-2 text-sm rounded-xl border border-stone-200 bg-stone-50" />
-                <button type="button" onclick="updatePaymentInfo()" class="px-3.5 py-2 text-xs font-bold rounded-xl bg-stone-900 text-white hover:bg-stone-800">Simpan Rekening</button>
-              </div>
-            </div>
-          </div>
-        </section>
       </div>
     </main>
   </div>
 
   <script>
     window.__INITIAL_DATA__ = null;
-    // Fallback untuk file HTML yang dibuka langsung. Saat lewat Apps Script,
+    // Fallback untuk file HTML yang dibuka langsung (file:///). Saat lewat Apps Script,
     // URL ini diisi otomatis oleh doGet() sesuai deployment yang aktif.
-    const DEFAULT_EXEC_URL = '';
+    const DEFAULT_EXEC_URL = ['https:', '', 'script.google.com/macros/s/AKfycbzjXvvFQ33QzE3DtkjS4vHNcmPnFtaQdpyA1p7A9_EFi1FwFGuyp-NGrThyHI0guhLDdg/exec'].join('/');
     let appData = null;
     let adminPin = null;
     let editingTrxId = null;
     let isCrudBusy = false;
+    let currentResidentFilter = 'ALL';
+    let pendingDeleteKey = null;
+    let pendingDeleteTimer = null;
+
+    function setResidentFilter(filterMode) {
+      currentResidentFilter = filterMode || 'ALL';
+      renderDashboard();
+    }
+
+    function applyQuickPreset(category, desc, defaultQty) {
+      setTrxType('Pengeluaran');
+      const catSelect = document.getElementById('trxCategory');
+      if (catSelect) {
+        const hasCat = Array.from(catSelect.options).some(opt => opt.value === category);
+        if (!hasCat) {
+          const opt = document.createElement('option');
+          opt.value = category;
+          opt.textContent = category;
+          catSelect.appendChild(opt);
+        }
+        catSelect.value = category;
+      }
+      document.getElementById('trxDesc').value = desc || category;
+      document.getElementById('trxQty').value = defaultQty || '';
+      const nomInput = document.getElementById('trxNominal');
+      if (nomInput) {
+        nomInput.focus();
+        nomInput.select();
+      }
+      showToast(`Preset "${desc}" dipilih — tinggal ketik nominal Rp!`);
+    }
+
+    function confirmDeleteInline(key, btnEl, labelMsg, onConfirmed) {
+      if (pendingDeleteKey === key) {
+        pendingDeleteKey = null;
+        if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+        onConfirmed();
+        return;
+      }
+      pendingDeleteKey = key;
+      if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+      if (btnEl) {
+        const origText = btnEl.innerHTML;
+        const origCls = btnEl.className;
+        btnEl.textContent = 'Yakin?';
+        btnEl.className = 'px-2.5 py-1 text-xs font-extrabold rounded-lg bg-rose-600 text-white shadow-sm';
+        pendingDeleteTimer = setTimeout(() => {
+          pendingDeleteKey = null;
+          if (btnEl.isConnected) {
+            btnEl.innerHTML = origText;
+            btnEl.className = origCls;
+          }
+        }, 3500);
+      } else {
+        pendingDeleteTimer = setTimeout(() => { pendingDeleteKey = null; }, 3500);
+      }
+      showToast(`Klik "Yakin?" sekali lagi untuk menghapus ${labelMsg}`);
+    }
 
     const BULAN_INDO = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     function fmtMonthIndo(ym) {
@@ -473,16 +606,135 @@
 
     const fmtRp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const escJsAttr = (s) => escHtml(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    function getLocalTodayIso() {
+      const d = new Date();
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    function copyTextSafe(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(successMsg))
+          .catch(() => fallbackCopyText_(text, successMsg));
+      } else {
+        fallbackCopyText_(text, successMsg);
+      }
+    }
+    function fallbackCopyText_(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg);
+      } catch (e) {
+        showToast('Gagal menyalin teks ke clipboard', true);
+      }
+    }
     const fmtShortDate = (iso) => {
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
       return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : escHtml(iso);
     };
-    const getDriveThumb = (url) => {
+    const getDriveFileId = (url) => {
       const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]+)/) || String(url || '').match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      return m ? m[1] : '';
+    };
+    const getDriveThumb = (url, size = 120) => {
+      const id = getDriveFileId(url);
       // Hindari literal "https://" di inline script karena HtmlService GAS
       // dapat memotongnya saat menyajikan HTML sebagai Web App.
-      return m ? ['https:', '', 'lh3.googleusercontent.com/d', `${m[1]}=w120`].join('/') : '';
+      return id ? ['https:', '', 'lh3.googleusercontent.com/d', `${id}=w${size}`].join('/') : '';
     };
+
+    function openProofModal(proofUrl, titleText) {
+      const fileId = getDriveFileId(proofUrl);
+      if (!fileId) return showToast('Link foto nota tidak valid', true);
+
+      const modal = document.getElementById('proofModal');
+      const titleEl = document.getElementById('proofModalTitle');
+      const loadingEl = document.getElementById('proofModalLoading');
+      const imgEl = document.getElementById('proofModalImg');
+      const errEl = document.getElementById('proofModalError');
+
+      titleEl.textContent = titleText || 'Bukti Nota Kas';
+      modal.classList.remove('hidden');
+      loadingEl.classList.remove('hidden');
+      imgEl.classList.add('hidden');
+      errEl.classList.add('hidden');
+
+      // Strategi 1: Muat langsung via CDN lh3.googleusercontent.com (Bebas Pilih Akun di HP & Cepat)
+      const directCdnUrl = getDriveThumb(proofUrl, 1200);
+      const altThumbUrl = ['https:', '', 'drive.google.com/thumbnail?id=' + fileId + '&sz=w1200'].join('/');
+      let triedAltThumb = false;
+      imgEl.onload = () => {
+        loadingEl.classList.add('hidden');
+        errEl.classList.add('hidden');
+        imgEl.classList.remove('hidden');
+      };
+      imgEl.onerror = () => {
+        // Strategi 2 (Kelsey Hightower Multi-CDN Fallback): Coba endpoint thumbnail Google Drive sebelum Base64 proxy
+        if (!triedAltThumb) {
+          triedAltThumb = true;
+          imgEl.src = altThumbUrl;
+          return;
+        }
+        // Strategi 3 (Fallback Server): Ambil Base64 langsung dari backend Apps Script (?action=proof&id=...)
+        const execUrl = getExecUrl();
+        fetch(`${execUrl}?action=proof&id=${encodeURIComponent(fileId)}`, { method: 'GET', redirect: 'follow', credentials: 'omit' })
+          .then(r => r.json())
+          .then(res => {
+            if (res && res.ok && res.dataUrl) {
+              imgEl.onerror = null;
+              imgEl.src = res.dataUrl;
+            } else {
+              throw new Error((res && res.error) || 'Foto tidak dapat dimuat');
+            }
+          })
+          .catch(() => {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+              google.script.run
+                .withSuccessHandler((res) => {
+                  if (res && res.ok && res.dataUrl) {
+                    imgEl.onerror = null;
+                    imgEl.src = res.dataUrl;
+                  } else {
+                    loadingEl.classList.add('hidden');
+                    errEl.textContent = 'Gagal memuat gambar nota.';
+                    errEl.classList.remove('hidden');
+                  }
+                })
+                .withFailureHandler(() => {
+                  loadingEl.classList.add('hidden');
+                  errEl.textContent = 'Gagal memuat gambar nota.';
+                  errEl.classList.remove('hidden');
+                })
+                .getProofImage(fileId);
+            } else {
+              loadingEl.classList.add('hidden');
+              errEl.textContent = 'Gagal memuat gambar nota.';
+              errEl.classList.remove('hidden');
+            }
+          });
+      };
+      imgEl.src = directCdnUrl;
+    }
+
+    function closeProofModal(ev) {
+      if (ev && ev.target && ev.target.id !== 'proofModal') return;
+      const modal = document.getElementById('proofModal');
+      const imgEl = document.getElementById('proofModalImg');
+      modal.classList.add('hidden');
+      imgEl.onload = null;
+      imgEl.onerror = null;
+      imgEl.src = '';
+    }
 
     function showToast(msg, isError = false) {
       const el = document.getElementById('toast');
@@ -516,6 +768,11 @@
       }
     }
 
+    function toggleAdminSettings() {
+      const panel = document.getElementById('adminSettingsPanel');
+      if (panel) panel.classList.toggle('hidden');
+    }
+
     function submitPinLogin(e) {
       e.preventDefault();
       const pin = document.getElementById('inputAdminPin').value.trim();
@@ -534,12 +791,11 @@
             document.getElementById('inputAdminPin').value = '';
             document.getElementById('pinLoginForm').classList.add('hidden');
             document.getElementById('btnAdminAuth').classList.add('hidden');
+            document.getElementById('btnAdminSettingsToggle').classList.remove('hidden');
             document.getElementById('btnAdminLogout').classList.remove('hidden');
             document.getElementById('roleBadge').textContent = '✍️ Mode Bendahara';
             document.getElementById('roleBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30';
-            document.getElementById('adminSettingsPanel').classList.remove('hidden');
             document.getElementById('adminPanel').classList.remove('hidden');
-            document.getElementById('residentAdminToolbar').classList.remove('hidden');
             document.getElementById('residentForm').classList.remove('hidden');
             document.getElementById('piketAdminBtns').classList.remove('hidden');
             renderDashboard();
@@ -560,13 +816,13 @@
       adminPin = null;
       cancelEditTrx();
       cancelEditResident();
+      document.getElementById('btnAdminSettingsToggle').classList.add('hidden');
       document.getElementById('btnAdminLogout').classList.add('hidden');
       document.getElementById('btnAdminAuth').classList.remove('hidden');
       document.getElementById('roleBadge').textContent = '👀 Mode Lihat Saja';
       document.getElementById('roleBadge').className = 'text-xs px-3 py-1.5 rounded-full bg-white/10 text-stone-200 font-medium border border-white/10';
       document.getElementById('adminSettingsPanel').classList.add('hidden');
       document.getElementById('adminPanel').classList.add('hidden');
-      document.getElementById('residentAdminToolbar').classList.add('hidden');
       document.getElementById('residentForm').classList.add('hidden');
       document.getElementById('piketAdminBtns').classList.add('hidden');
       document.getElementById('thLedgerAction').classList.add('hidden');
@@ -600,6 +856,9 @@
       if (m) {
         roleType = m[1];
         cleanNote = m[2] || '';
+        if (r?.id && localMap[r.id] !== roleType) {
+          saveLocalRole(r.id, roleType);
+        }
       }
       if (cleanNote === 'Keluar') cleanNote = '';
 
@@ -619,7 +878,7 @@
     }
 
     function init() {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = getLocalTodayIso();
       document.getElementById('monthFilter').value = todayIso.slice(0, 7);
       document.getElementById('trxDate').value = todayIso;
       setTrxType('Pengeluaran');
@@ -705,7 +964,11 @@
       ledgerFilterEl.value = months.includes(currentLedgerFilter) ? currentLedgerFilter : 'ALL';
 
       // Hitung Iuran Bulan Terpilih & Proyeksi Saldo (Magang Bebas Iuran tidak dihitung sebagai penunggak)
-      const selectedMonth = document.getElementById('monthFilter').value;
+      const monthFilterInput = document.getElementById('monthFilter');
+      if (!monthFilterInput.value) {
+        monthFilterInput.value = getLocalTodayIso().slice(0, 7);
+      }
+      const selectedMonth = monthFilterInput.value;
       const activeResidentsList = residents.filter(r => r.status === 'Aktif');
       const billableResidentsList = activeResidentsList.filter(r => parseResidentMeta(r).mustPay);
       const freeMagangCount = activeResidentsList.length - billableResidentsList.length;
@@ -716,7 +979,7 @@
 
       const balEl = document.getElementById('valBalance');
       balEl.textContent = fmtRp(summary.balance);
-      balEl.className = `text-2xl sm:text-3xl font-extrabold mt-2 ${Number(summary.balance) < 0 ? 'text-rose-600' : 'text-stone-900'}`;
+      balEl.className = `text-2xl sm:text-3xl font-extrabold mt-2 tabular-nums tracking-tight ${Number(summary.balance) < 0 ? 'text-rose-600' : 'text-stone-900'}`;
       document.getElementById('valIncome').textContent = fmtRp(summary.totalIncome);
       document.getElementById('valExpense').textContent = fmtRp(summary.totalExpense);
       document.getElementById('valProjected').innerHTML = `Jika ${unpaidCount} orang wajib iuran yang belum bayar (${fmtMonthIndo(selectedMonth)}) melunasi: <strong class="text-stone-800">${fmtRp(projectedBalance)}</strong>`;
@@ -759,16 +1022,46 @@
       }).reverse();
 
       const filterMonth = document.getElementById('ledgerMonthFilter').value;
-      const filteredTrx = filterMonth === 'ALL' ? withBalance : withBalance.filter(t => String(t.date).startsWith(filterMonth));
+      const searchQ = (document.getElementById('ledgerSearchInput')?.value || '').trim().toLowerCase();
+      const monthFilteredTrx = filterMonth === 'ALL' ? withBalance : withBalance.filter(t => String(t.date).startsWith(filterMonth));
+      const filteredTrx = searchQ
+        ? monthFilteredTrx.filter(t =>
+            String(t.description || '').toLowerCase().includes(searchQ) ||
+            String(t.category || '').toLowerCase().includes(searchQ) ||
+            String(t.date || '').includes(searchQ)
+          )
+        : monthFilteredTrx;
 
-      // Ringkasan Masuk/Keluar periode terpilih
+      // Ringkasan Masuk/Keluar periode terpilih & Patrick Collison Category Breakdown Bar
       let periodIn = 0, periodOut = 0;
+      const catTotals = {};
       filteredTrx.forEach(t => {
-        if (t.type === 'Pemasukan') periodIn += Number(t.nominal || 0);
-        else periodOut += Number(t.nominal || 0);
+        const nom = Number(t.nominal || 0);
+        if (t.type === 'Pemasukan') {
+          periodIn += nom;
+        } else {
+          periodOut += nom;
+          const catName = t.category || 'Lainnya';
+          catTotals[catName] = (catTotals[catName] || 0) + nom;
+        }
       });
       document.getElementById('periodSummaryText').innerHTML =
         `Masuk: <strong class="text-emerald-700">${fmtRp(periodIn)}</strong> • Keluar: <strong class="text-rose-600">${fmtRp(periodOut)}</strong>`;
+
+      const catBarEl = document.getElementById('categoryBreakdownBar');
+      const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+      if (sortedCats.length > 0 && periodOut > 0) {
+        catBarEl.classList.remove('hidden');
+        catBarEl.classList.add('flex');
+        catBarEl.innerHTML = `<span class="text-[11px] font-bold text-stone-500 mr-1">📊 Rincian Pengeluaran:</span>` +
+          sortedCats.map(([cName, cVal]) => {
+            const cPct = Math.round((cVal / periodOut) * 100);
+            return `<span class="px-2.5 py-1 rounded-xl bg-stone-100 border border-stone-200/80 text-stone-700 font-semibold tabular-nums">${escHtml(cName)}: <strong class="text-stone-900">${fmtRp(cVal)}</strong> <span class="text-stone-400">(${cPct}%)</span></span>`;
+          }).join('');
+      } else {
+        catBarEl.classList.add('hidden');
+        catBarEl.classList.remove('flex');
+      }
 
       const trxHtml = filteredTrx.map(t => {
         const safeUrl = (t.proofUrl && t.proofUrl.startsWith(['https:', '', ''].join('/'))) ? escHtml(t.proofUrl) : '';
@@ -776,28 +1069,32 @@
         const isIn = t.type === 'Pemasukan';
         const isDuesTrx = String(t.id || '').startsWith('IUR-') || t.category === 'Iuran Bulanan';
         const qtyBadge = t.qty ? `<span class="text-stone-500 font-semibold ml-1">&times;${Number(t.qty)}</span>` : '';
+        const modalTitle = `${t.description} (${fmtRp(t.nominal)})`;
         return `
-        <tr class="hover:bg-stone-50/80 transition">
-          <td class="py-3.5 px-4 whitespace-nowrap text-stone-600 font-medium">${fmtShortDate(t.date)}</td>
+        <tr class="${isIn ? 'bg-emerald-50/15' : ''} hover:bg-stone-50/80 transition">
+          <td class="py-3.5 px-4 whitespace-nowrap text-stone-600 font-medium tabular-nums">${fmtShortDate(t.date)}</td>
           <td class="py-3.5 px-4">
             <div class="flex items-center gap-3">
-              ${thumbUrl ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0" title="Klik untuk perbesar foto nota"><img src="${thumbUrl}" alt="Nota" class="w-9 h-9 rounded-xl object-cover border border-stone-200 shadow-sm" /></a>` : ''}
+              ${thumbUrl ? `<button type="button" onclick="openProofModal('${escJsAttr(t.proofUrl)}', '${escJsAttr(modalTitle)}')" class="shrink-0 focus:outline-none" title="Tap untuk lihat foto nota"><img src="${thumbUrl}" alt="Nota" onerror="this.style.display='none'" class="w-9 h-9 rounded-xl object-cover border border-stone-200 shadow-sm hover:opacity-85 transition" /></button>` : ''}
               <div>
                 <span class="font-bold text-stone-900">${escHtml(t.description)}</span>${qtyBadge}
-                <div class="text-[11px] text-stone-400 font-medium">${escHtml(t.category)}${safeUrl ? ` • <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-600 font-semibold underline">Lihat Foto Nota</a>` : ''}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-stone-400 font-medium">
+                  <span class="px-2 py-0.5 rounded-md ${isIn ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70' : 'bg-stone-100 text-stone-600'} font-semibold">${escHtml(t.category)}</span>
+                  ${safeUrl ? `<button type="button" onclick="openProofModal('${escJsAttr(t.proofUrl)}', '${escJsAttr(modalTitle)}')" class="text-blue-600 font-bold underline hover:text-blue-800 cursor-pointer">📷 Lihat Foto Nota</button>` : ''}
+                </div>
               </div>
             </div>
           </td>
-          <td class="py-3.5 px-4 text-right whitespace-nowrap font-bold text-emerald-700">${isIn ? fmtRp(t.nominal) : '-'}</td>
-          <td class="py-3.5 px-4 text-right whitespace-nowrap font-bold text-rose-600">${!isIn ? fmtRp(t.nominal) : '-'}</td>
-          <td class="py-3.5 px-4 text-right whitespace-nowrap font-extrabold ${t.runningBalance < 0 ? 'text-rose-600' : 'text-stone-900'}">${fmtRp(t.runningBalance)}</td>
+          <td class="py-3.5 px-4 text-right whitespace-nowrap font-bold text-emerald-700 tabular-nums">${isIn ? fmtRp(t.nominal) : '-'}</td>
+          <td class="py-3.5 px-4 text-right whitespace-nowrap font-bold text-rose-600 tabular-nums">${!isIn ? fmtRp(t.nominal) : '-'}</td>
+          <td class="py-3.5 px-4 text-right whitespace-nowrap font-extrabold tabular-nums ${t.runningBalance < 0 ? 'text-rose-600' : 'text-stone-900'}">${fmtRp(t.runningBalance)}</td>
           ${adminPin ? `
           <td class="py-3.5 px-4 text-right whitespace-nowrap">
             ${isDuesTrx
               ? `<button type="button" onclick="switchTab('iuran')" class="text-[11px] px-2.5 py-1 rounded-lg bg-stone-100 text-stone-600 hover:bg-stone-200 font-semibold" title="Kelola dari tab Cek Iuran">Ke Cek Iuran ➔</button>`
               : `<div class="inline-flex items-center gap-1.5">
-                  <button type="button" onclick="startEditTrx('${escHtml(t.id)}')" title="Ubah Transaksi" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100">✎</button>
-                  <button type="button" onclick="deleteTrx('${escHtml(t.id)}')" title="Hapus Transaksi" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200">&times;</button>
+                  <button type="button" onclick="startEditTrx('${escJsAttr(t.id)}')" title="Ubah Transaksi" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100">✎</button>
+                  <button type="button" onclick="deleteTrx('${escJsAttr(t.id)}', this)" title="Hapus Transaksi" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200">&times;</button>
                 </div>`
             }
           </td>` : ''}
@@ -805,18 +1102,56 @@
       }).join('');
 
       const colSpan = adminPin ? 6 : 5;
-      document.getElementById('ledgerList').innerHTML = trxHtml || `<tr><td colspan="${colSpan}" class="py-10 text-center text-stone-400 text-xs">Belum ada catatan transaksi pada bulan ini.</td></tr>`;
+      document.getElementById('ledgerList').innerHTML = trxHtml || `<tr><td colspan="${colSpan}" class="py-10 text-center text-stone-400 text-xs">${searchQ ? `Tidak ditemukan transaksi dengan kata kunci "${escHtml(searchQ)}".` : 'Belum ada catatan transaksi pada bulan ini.'}</td></tr>`;
 
-      // Daftar Penghuni (Lengkap dengan status Employee / Magang & pengaturan Wajib Bayar / Bebas Iuran)
-      const visibleRes = adminPin ? residents : activeResidentsList;
+      // Daftar Penghuni (Steve Krug 1-Click Filter Pills + Patrick Collison Self-Service Upload + Kelsey Hightower Bukti Susulan)
+      const baseVisibleRes = adminPin ? residents : activeResidentsList;
+      const pendingCount = billableResidentsList.filter(r => dues.find(d => d.residentId === r.id && d.month === selectedMonth && d.status === 'Menunggu Verifikasi')).length;
+      const pillLabels = {
+        ALL: `Semua (${baseVisibleRes.length})`,
+        UNPAID: `⏳ Belum Bayar (${unpaidCount})`,
+        PENDING: `🟠 Menunggu Dicek (${pendingCount})`,
+        PAID: `✅ Sudah Lunas (${paidCount})`,
+        FREE: `✨ Bebas Iuran (${freeMagangCount})`,
+      };
+      document.querySelectorAll('#residentFilterPills button[data-filter]').forEach(btn => {
+        const mode = btn.getAttribute('data-filter');
+        btn.textContent = pillLabels[mode] || mode;
+        const hidePending = mode === 'PENDING' && pendingCount === 0 && currentResidentFilter !== 'PENDING';
+        btn.className = (hidePending ? 'hidden ' : '') +
+          (mode === currentResidentFilter
+            ? 'text-xs px-3 py-1.5 rounded-xl font-bold bg-stone-900 text-white shadow-sm transition'
+            : 'text-xs px-3 py-1.5 rounded-xl font-semibold bg-stone-100 text-stone-600 hover:bg-stone-200 transition');
+      });
+
+      const visibleRes = baseVisibleRes.filter(r => {
+        if (currentResidentFilter === 'ALL') return true;
+        const isAktif = r.status === 'Aktif';
+        const meta = parseResidentMeta(r);
+        const dueRec = dues.find(d => d.residentId === r.id && d.month === selectedMonth);
+        const paid = Boolean(dueRec && dueRec.status === 'Lunas');
+        const pending = Boolean(dueRec && dueRec.status === 'Menunggu Verifikasi');
+        if (currentResidentFilter === 'UNPAID') return isAktif && meta.mustPay && !paid;
+        if (currentResidentFilter === 'PENDING') return isAktif && meta.mustPay && pending;
+        if (currentResidentFilter === 'PAID') return isAktif && meta.mustPay && paid;
+        if (currentResidentFilter === 'FREE') return isAktif && !meta.mustPay;
+        return true;
+      });
       const resHtml = visibleRes.map((r, idx) => {
         const isAktif = r.status === 'Aktif';
         const meta = parseResidentMeta(r);
-        const paid = dues.find(d => d.residentId === r.id && d.month === selectedMonth && d.status === 'Lunas');
+        const dueRec = dues.find(d => d.residentId === r.id && d.month === selectedMonth);
+        const paid = dueRec && dueRec.status === 'Lunas' ? dueRec : null;
+        const pending = dueRec && dueRec.status === 'Menunggu Verifikasi' ? dueRec : null;
+        const duesTrxId = `IUR-${r.id}-${selectedMonth}`.toLowerCase();
+        const duesTrx = transactions.find(t => String(t.id || '').toLowerCase() === duesTrxId);
+        const rawProofUrl = (duesTrx && duesTrx.proofUrl) || (dueRec && dueRec.proofUrl) || '';
+        const duesProofUrl = (rawProofUrl && rawProofUrl.startsWith(['https:', '', ''].join('/'))) ? rawProofUrl : '';
+        const duesModalTitle = `Bukti Iuran ${r.name} (${fmtMonthIndo(selectedMonth)})`;
 
         const roleBadgeHtml = meta.isMagang
-          ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold">🎓 Magang</span>`
-          : `<span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold">💼 Employee</span>`;
+          ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">🎓 Magang</span>`
+          : `<span class="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200 font-medium">💼 Employee</span>`;
 
         let statusBadgeHtml = '';
         if (isAktif) {
@@ -824,74 +1159,148 @@
             statusBadgeHtml = `<span class="text-xs px-3 py-1 rounded-full font-bold bg-stone-100 text-stone-600 border border-stone-200">✨ Bebas Iuran</span>`;
           } else if (paid) {
             statusBadgeHtml = `<span class="text-xs px-3 py-1 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">✅ Sudah Lunas</span>`;
+          } else if (pending) {
+            statusBadgeHtml = `<span class="text-xs px-3 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-300">🟠 Menunggu Dicek</span>`;
           } else {
             statusBadgeHtml = `<span class="text-xs px-3 py-1 rounded-full font-bold bg-rose-50 text-rose-700 border border-rose-200">⏳ Belum Bayar</span>`;
           }
         }
 
         const subText = !meta.mustPay
-          ? `Anak Magang (Tidak wajib bayar iuran)${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
+          ? `Bebas iuran bulanan${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
           : (paid && paid.paidAt
-              ? `Dibayar tgl ${fmtShortDate(paid.paidAt)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
-              : `Tagihan: ${fmtRp(duesAmount)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`);
+              ? `Transfer/Lunas tgl ${fmtShortDate(paid.paidAt)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`
+              : (pending
+                  ? `Tgl Transfer: ${fmtShortDate(pending.paidAt)} • Menunggu ACC Bendahara`
+                  : `Tagihan: ${fmtRp(duesAmount)}${meta.cleanNote ? ' • ' + escHtml(meta.cleanNote) : ''}`));
+        const defaultTransferDate = (paid && paid.paidAt) || (pending && pending.paidAt) || getLocalTodayIso();
 
         return `
-          <div class="py-3.5 flex flex-wrap items-center justify-between gap-2 ${!isAktif ? 'opacity-50' : ''}">
-            <div class="flex items-center gap-3">
-              <span class="w-7 h-7 rounded-full bg-stone-100 border border-stone-200 text-stone-600 text-xs font-bold inline-flex items-center justify-center">${idx + 1}</span>
-              <div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="font-bold text-stone-900">${escHtml(r.name)}</span>
-                  ${roleBadgeHtml}
-                  ${!isAktif ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 font-semibold">Sudah Keluar / Non-Aktif</span>' : ''}
+          <div class="py-3.5 ${!isAktif ? 'opacity-55' : ''}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <span class="w-7 h-7 rounded-full bg-stone-100 border border-stone-200 text-stone-600 text-xs font-bold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+                <div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-bold text-stone-900">${escHtml(r.name)}</span>
+                    ${roleBadgeHtml}
+                    ${!isAktif ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-stone-200 text-stone-600 font-semibold">Non-Aktif</span>' : ''}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-stone-400">
+                    <span>${subText}</span>
+                    ${duesProofUrl ? `• <button type="button" onclick="openProofModal('${escJsAttr(duesProofUrl)}', '${escJsAttr(duesModalTitle)}')" class="text-blue-600 font-bold underline hover:text-blue-800 cursor-pointer">📷 Lihat Bukti Transfer</button>` : ''}
+                  </div>
                 </div>
-                <p class="text-xs text-stone-400 mt-0.5">${subText}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadgeHtml}
+                ${(isAktif && meta.mustPay && !paid && !adminPin) ? `<button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">${pending ? '📤 Ganti Bukti' : '📤 Kirim Bukti'}</button>` : ''}
+                ${(isAktif && meta.mustPay && pending && adminPin) ? `
+                  <button type="button" onclick="markPaid('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-sm">✅ Terima & Lunas</button>
+                  <button type="button" onclick="unmarkPaid('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-600 bg-white font-semibold hover:bg-rose-50">Tolak</button>
+                ` : ''}
+                ${(isAktif && meta.mustPay && !paid && !pending && adminPin) ? `<button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800 shadow-sm">📷 Tandai Lunas</button>` : ''}
+                ${(isAktif && meta.mustPay && paid && !duesProofUrl && adminPin) ? `<button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-emerald-300 text-emerald-800 bg-emerald-50 font-semibold hover:bg-emerald-100" title="Susulkan Foto Bukti Transfer">📸 + Bukti</button>` : ''}
+                ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
+                ${adminPin ? `
+                  <button type="button" onclick="toggleResidentActionBox('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50" title="Atur Status Employee/Magang, Edit, atau Hapus">⚙️ Atur</button>
+                ` : ''}
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              ${statusBadgeHtml}
-              ${(isAktif && meta.mustPay && !paid && adminPin) ? `<button type="button" onclick="markPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-3 py-1.5 rounded-xl bg-stone-900 text-white font-bold hover:bg-stone-800">Tandai Lunas</button>` : ''}
-              ${(isAktif && meta.mustPay && paid && adminPin) ? `<button type="button" onclick="unmarkPaid('${escHtml(r.id)}', '${escHtml(r.name)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-amber-300 text-amber-800 bg-amber-50 font-semibold hover:bg-amber-100">Batal Lunas</button>` : ''}
-              ${adminPin ? `
-                <select onchange="quickChangeRole('${escHtml(r.id)}', this.value)" class="text-xs px-2 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 font-semibold focus:outline-none" title="Atur Status Employee / Magang & Iuran">
-                  <option value="EMPLOYEE" ${meta.roleType === 'EMPLOYEE' ? 'selected' : ''}>💼 Employee (Bayar)</option>
-                  <option value="MAGANG_FREE" ${meta.roleType === 'MAGANG_FREE' ? 'selected' : ''}>🎓 Magang (Bebas Iuran)</option>
-                  <option value="MAGANG_PAID" ${meta.roleType === 'MAGANG_PAID' ? 'selected' : ''}>🎓 Magang (Wajib Bayar)</option>
-                </select>
-                <button type="button" onclick="toggleResident('${escHtml(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
-                <button type="button" onclick="startEditResident('${escHtml(r.id)}')" title="Ubah Nama/Catatan" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100">✎</button>
-                <button type="button" onclick="deleteResident('${escHtml(r.id)}', '${escHtml(r.name)}')" title="Hapus Penghuni" class="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200">&times;</button>
-              ` : ''}
-            </div>
+
+            ${(isAktif && meta.mustPay && (!paid || (paid && !duesProofUrl && adminPin))) ? `
+              <!-- Laci Upload Bukti & Tanggal Transfer Iuran -->
+              <div id="duesPayBox_${escHtml(r.id)}" class="hidden mt-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+                <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div class="sm:col-span-4">
+                    <label class="block text-[11px] font-bold text-emerald-950 mb-1">📅 Tanggal Transfer / Bayar:</label>
+                    <input id="duesDate_${escHtml(r.id)}" type="date" value="${escHtml(defaultTransferDate)}" class="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-white text-stone-800 focus:outline-none" />
+                  </div>
+                  <div class="sm:col-span-8">
+                    <label class="block text-[11px] font-bold text-emerald-950 mb-1">
+                      ${adminPin
+                        ? (paid ? `📸 Susulkan Foto Bukti Transfer ${escHtml(r.name)}:` : `📸 Foto Bukti Transfer ${escHtml(r.name)} (Opsional jika tunai):`)
+                        : `📤 Foto Screenshot Bukti Transfer ${escHtml(r.name)} (${fmtRp(duesAmount)}):`}
+                    </label>
+                    <input id="duesProof_${escHtml(r.id)}" type="file" accept="image/*" class="w-full text-xs text-stone-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-300 file:text-xs file:font-bold file:bg-white file:text-emerald-900 hover:file:bg-emerald-50" />
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="${adminPin ? `markPaid('${escJsAttr(r.id)}', ${Boolean(paid)})` : `submitResidentProof('${escJsAttr(r.id)}')`}" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 shadow-sm">
+                    ${adminPin ? (paid ? '✓ Simpan Bukti' : '✓ Simpan Lunas') : '📤 Kirim ke Bendahara'}
+                  </button>
+                  <button type="button" onclick="toggleDuesPayBox('${escJsAttr(r.id)}')" class="px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-stone-600 text-xs font-semibold hover:bg-stone-50">
+                    Batal
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${adminPin ? `
+              <div id="resActionBox_${escHtml(r.id)}" class="hidden mt-2.5 p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[11px] font-semibold text-stone-500">Status & Tagihan:</span>
+                  <select onchange="quickChangeRole('${escJsAttr(r.id)}', this.value)" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-800 font-semibold focus:outline-none">
+                    <option value="EMPLOYEE" ${meta.roleType === 'EMPLOYEE' ? 'selected' : ''}>💼 Employee (Wajib Bayar)</option>
+                    <option value="MAGANG_FREE" ${meta.roleType === 'MAGANG_FREE' ? 'selected' : ''}>🎓 Magang (Bebas Iuran)</option>
+                    <option value="MAGANG_PAID" ${meta.roleType === 'MAGANG_PAID' ? 'selected' : ''}>🎓 Magang (Wajib Bayar)</option>
+                  </select>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" onclick="startEditResident('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">✎ Ubah Nama/Ket</button>
+                  <button type="button" onclick="toggleResident('${escJsAttr(r.id)}')" class="text-xs px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-100">${isAktif ? 'Non-Aktifkan' : 'Aktifkan'}</button>
+                  <button type="button" onclick="deleteResident('${escJsAttr(r.id)}', this)" class="text-xs px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50">Hapus</button>
+                </div>
+              </div>
+            ` : ''}
           </div>`;
       }).join('');
-      document.getElementById('residentsList').innerHTML = resHtml || '<p class="py-6 text-center text-stone-400 text-xs">Belum ada daftar penghuni aktif.</p>';
+      document.getElementById('residentsList').innerHTML = resHtml || `<p class="py-8 text-center text-stone-400 text-xs">${currentResidentFilter !== 'ALL' ? 'Tidak ada penghuni pada filter ini.' : 'Belum ada daftar penghuni aktif.'}</p>`;
 
       // ==================== RENDER ROTG & JADWAL PIKET (WEEK 1 .. WEEK N, 2 ORANG/TIM, GANJIL 1 TIM 3 ORANG) ====================
       const activeNames = activeResidentsList.map(r => r.name);
       const schedules = buildOrLoadRotgPiket(activeNames);
       const totalWeeks = schedules.length;
-      const isOdd = activeNames.length % 2 === 1 && activeNames.length >= 3;
+      const allScheduledNames = [];
+      schedules.forEach(s => {
+        String(s.assignees || '').split(',').map(x => x.trim()).filter(Boolean).forEach(n => {
+          if (!allScheduledNames.some(existing => existing.toLowerCase() === n.toLowerCase())) {
+            allScheduledNames.push(n);
+          }
+        });
+      });
+      const swapCandidateNames = [...allScheduledNames];
+      activeNames.forEach(n => {
+        if (!swapCandidateNames.some(existing => existing.toLowerCase() === n.toLowerCase())) {
+          swapCandidateNames.push(n);
+        }
+      });
+      const hasThreePersonTeam = schedules.some(s => String(s.assignees || '').split(',').filter(Boolean).length >= 3);
       document.getElementById('piketStatsText').textContent =
-        `📊 ${activeNames.length} Penghuni Aktif ➔ Dibagi menjadi ${totalWeeks} Tim (WEEK 1 – WEEK ${totalWeeks})${isOdd ? ' • Karena ganjil, 1 tim berisi 3 orang' : ' • Masing-masing 2 orang'}`;
+        `📊 ${totalWeeks} Tim Piket (WEEK 1 – WEEK ${totalWeeks}) • Total ${allScheduledNames.length} Petugas Terjadwal${hasThreePersonTeam ? ' (Termasuk tim 3 orang)' : ' (2 orang per tim)'}`;
       document.getElementById('piketFooterText').textContent =
         `🔄 JADWAL BERPUTAR DARI WEEK 1 SAMPAI WEEK ${totalWeeks}, LALU REPEAT LAGI.`;
 
+      // James Clear Habit Rotation: Tandai otomatis WEEK pertama yang belum selesai sebagai "🔥 GILIRAN MINGGU INI"
+      const currentTurnIdx = schedules.findIndex(s => s.status !== 'Selesai');
+      const allWeeksDone = schedules.length > 0 && currentTurnIdx === -1;
+
       const piketCardsHtml = schedules.map((item, idx) => {
         const isDone = item.status === 'Selesai';
+        const isCurrentTurn = idx === currentTurnIdx;
         const members = String(item.assignees || '').split(',').map(s => s.trim()).filter(Boolean);
         const membersGridHtml = members.map(m => `
-          <div class="flex-1 min-w-[90px] flex flex-col items-center justify-center py-2 px-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-center">
-            <span class="text-base leading-none mb-1">👤</span>
-            <span class="text-xs sm:text-sm font-extrabold text-stone-900">${escHtml(m)}</span>
+          <div class="flex-1 min-w-[110px] flex items-center gap-2 py-2 px-3 rounded-xl ${isCurrentTurn ? 'bg-amber-50/80 border border-amber-300' : 'bg-stone-50 border border-stone-200/80'}">
+            <span class="w-6 h-6 rounded-full bg-amber-100 text-amber-800 text-xs font-bold inline-flex items-center justify-center shrink-0">👤</span>
+            <span class="text-xs sm:text-sm font-extrabold text-stone-900 truncate">${escHtml(m)}</span>
           </div>
         `).join('');
 
         return `
-          <div class="rounded-2xl border ${isDone ? 'border-emerald-300 bg-emerald-50/30' : 'border-stone-200 bg-white'} shadow-sm overflow-hidden">
+          <div class="rounded-2xl border ${isCurrentTurn ? 'border-amber-400 ring-2 ring-amber-300/60 bg-white' : (isDone ? 'border-emerald-300 bg-emerald-50/30' : 'border-stone-200 bg-white')} shadow-sm overflow-hidden transition">
             <div class="flex flex-col sm:flex-row sm:items-stretch">
               <!-- Badge WEEK X Emas seperti Poster -->
-              <div class="bg-gradient-to-b from-amber-300 to-amber-500 text-stone-950 px-4 py-2.5 sm:w-24 flex sm:flex-col items-center justify-between sm:justify-center shrink-0">
+              <div class="bg-gradient-to-b ${isCurrentTurn ? 'from-amber-400 to-amber-600' : 'from-amber-300 to-amber-500'} text-stone-950 px-4 py-2.5 sm:w-24 flex sm:flex-col items-center justify-between sm:justify-center shrink-0">
                 <span class="text-[10px] font-extrabold tracking-widest uppercase">WEEK</span>
                 <span class="text-xl sm:text-2xl font-black leading-none">${idx + 1}</span>
               </div>
@@ -908,43 +1317,63 @@
                     ${item.note ? ` • ${escHtml(item.note)}` : ''}
                   </span>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold ${isDone ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600'}">
-                      ${isDone ? '✅ Selesai' : '⏳ Giliran'}
+                    <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold ${isDone ? 'bg-emerald-600 text-white' : (isCurrentTurn ? 'bg-amber-400 text-stone-950 shadow-xs' : 'bg-stone-100 text-stone-600')}">
+                      ${isDone ? '✅ Selesai' : (isCurrentTurn ? '🔥 GILIRAN MINGGU INI' : '⏳ Menunggu Giliran')}
                     </span>
                     ${adminPin ? `
-                      <button type="button" onclick="toggleWeekDayBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">📅 Hari</button>
-                      <button type="button" onclick="toggleWeekSwapBox(${idx})" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white font-semibold hover:bg-stone-50">🔄 Tukar</button>
                       <button type="button" onclick="toggleWeekStatus(${idx})" class="text-[11px] px-2.5 py-1 rounded-lg ${isDone ? 'border border-stone-300 bg-white text-stone-700' : 'bg-emerald-600 text-white'} font-bold">
                         ${isDone ? 'Reset' : '✓ Selesai'}
                       </button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'edit')" class="text-[11px] px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-50">✎ Edit Tim</button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'swap')" class="text-[11px] px-2.5 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 font-semibold hover:bg-stone-50">🔄 Tukar</button>
+                      <button type="button" onclick="openWeekPanel(${idx}, 'day')" class="text-[11px] px-2 py-1 rounded-lg border border-stone-200 bg-white text-stone-600 font-semibold hover:bg-stone-50">📅 Hari</button>
                     ` : ''}
                   </div>
                 </div>
 
+                <!-- Inline Edit / Ganti Nama Petugas Tim & Hapus Week -->
+                <div id="weekEditBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-stone-600">Anggota WEEK ${idx + 1} (pisahkan koma):</span>
+                    <input id="weekEditInput_${idx}" type="text" value="${escHtml(item.assignees)}" placeholder="Contoh: Azzam, Topan" class="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" />
+                    <button type="button" onclick="saveWeekMembers(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan</button>
+                    <button type="button" onclick="deletePiketWeek(${idx}, this)" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-600 bg-white hover:bg-rose-50">Hapus Week</button>
+                  </div>
+                </div>
+
                 <!-- Inline Ganti Hari Kesepakatan Tim (Aturan #1) -->
-                <div id="weekDayBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
-                  <span class="text-xs text-stone-500">Kesepakatan hari WEEK ${idx + 1}:</span>
-                  <input id="weekDayInput_${idx}" type="text" value="${escHtml(item.day || 'Minggu')}" placeholder="Minggu / Jumat Malam" class="px-2.5 py-1 text-xs rounded-lg border border-stone-300 bg-white" />
-                  <button type="button" onclick="saveWeekDay(${idx})" class="px-3 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan</button>
+                <div id="weekDayBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-semibold text-stone-600">Hari piket WEEK ${idx + 1}:</span>
+                  <input id="weekDayInput_${idx}" type="text" value="${escHtml(item.day || 'Minggu')}" placeholder="Minggu / Sabtu / Jumat Malam" class="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" />
+                  <button type="button" onclick="saveWeekDay(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan Hari</button>
                 </div>
 
                 <!-- Inline Tukar Jadwal & Kabari Grup (Aturan #4 & #5) -->
-                <div id="weekSwapBox_${idx}" class="hidden flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/80">
-                  <select id="weekSwapOld_${idx}" class="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white">
+                <div id="weekSwapBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-semibold text-stone-600">Tukar:</span>
+                  <select id="weekSwapOld_${idx}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 bg-white">
                     ${members.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
                   </select>
-                  <span class="text-xs text-stone-400">tukar dgn</span>
-                  <select id="weekSwapNew_${idx}" class="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white">
-                    ${activeNames.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
+                  <span class="text-xs text-stone-400">⇄</span>
+                  <select id="weekSwapNew_${idx}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 bg-white">
+                    ${swapCandidateNames.filter(n => !members.some(m => m.toLowerCase() === n.toLowerCase())).map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}
                   </select>
-                  <button type="button" onclick="saveWeekSwap(${idx})" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-stone-900 text-white">Tukar & Salin Info Grup</button>
+                  <button type="button" onclick="saveWeekSwap(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Tukar & Salin WA</button>
                 </div>
               </div>
             </div>
           </div>`;
       }).join('');
 
-      document.getElementById('piketList').innerHTML = piketCardsHtml || '<p class="py-4 text-center text-stone-400 text-xs">Tidak ada penghuni aktif untuk dijadwalkan.</p>';
+      const resetBannerHtml = (allWeeksDone && adminPin) ? `
+        <div class="p-3.5 rounded-2xl bg-emerald-950 text-white flex flex-wrap items-center justify-between gap-2 shadow-sm">
+          <span class="text-xs font-bold text-emerald-200">🎉 Seluruh WEEK 1 – WEEK ${totalWeeks} sudah selesai bertugas!</span>
+          <button type="button" onclick="resetAllPiketCycle()" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-stone-950 text-xs font-extrabold hover:bg-amber-300">
+            🔄 Mulai Putaran Baru (Reset Week 1–${totalWeeks})
+          </button>
+        </div>
+      ` : '';
+      document.getElementById('piketList').innerHTML = resetBannerHtml + (piketCardsHtml || '<p class="py-4 text-center text-stone-400 text-xs">Tidak ada penghuni aktif untuk dijadwalkan.</p>');
     }
 
     function compressImage(file, maxDim = 1280, quality = 0.72) {
@@ -999,8 +1428,18 @@
     function saveCategoriesInline() {
       if (isCrudBusy) return;
       const input = document.getElementById('inputCategories').value;
-      const categories = input.split(',').map(s => s.trim()).filter(Boolean);
-      if (categories.length === 0) return showToast('Minimal 1 kategori', true);
+      const seen = new Set();
+      const categories = input
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .filter(c => {
+          const lower = c.toLowerCase();
+          if (lower === 'iuran bulanan' || seen.has(lower)) return false;
+          seen.add(lower);
+          return true;
+        });
+      if (categories.length === 0) return showToast('Minimal 1 kategori selain Iuran Bulanan', true);
       runCrud('Menyimpan kategori...', { action: 'saveCategories', pin: adminPin, data: { categories } }, (res) => {
         if (res && res.ok) {
           appData = res.data;
@@ -1014,6 +1453,14 @@
       });
     }
 
+    function toggleResidentActionBox(id) {
+      const target = document.getElementById(`resActionBox_${id}`);
+      if (!target) return;
+      const wasHidden = target.classList.contains('hidden');
+      document.querySelectorAll('[id^="resActionBox_"]').forEach(el => el.classList.add('hidden'));
+      if (wasHidden) target.classList.remove('hidden');
+    }
+
     function startEditResident(id) {
       const r = (appData?.residents || []).find(x => x.id === id);
       if (!r) return;
@@ -1024,6 +1471,7 @@
       document.getElementById('resNote').value = meta.cleanNote || '';
       document.getElementById('btnSubmitRes').textContent = 'Simpan';
       document.getElementById('btnCancelRes').classList.remove('hidden');
+      document.getElementById('residentForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
       document.getElementById('resName').focus();
     }
 
@@ -1036,9 +1484,12 @@
     }
 
     function quickChangeRole(id, newRoleType) {
+      if (isCrudBusy) return;
       const r = (appData?.residents || []).find(x => x.id === id);
       if (!r) return;
       const meta = parseResidentMeta(r);
+      const prevNote = r.note;
+      const prevRole = meta.roleType;
       const encodedNote = encodeResidentNote(newRoleType, meta.cleanNote);
       saveLocalRole(id, newRoleType);
       r.note = encodedNote;
@@ -1047,13 +1498,19 @@
       const label = newRoleType === 'MAGANG_FREE'
         ? 'Magang (Bebas Iuran)'
         : (newRoleType === 'MAGANG_PAID' ? 'Magang (Wajib Bayar)' : 'Employee (Wajib Bayar)');
-      showToast(`${r.name} diatur sebagai ${label}`);
 
-      runServer('handleAction', { action: 'updateResident', pin: adminPin, data: { id, name: r.name, note: encodedNote } }, (res) => {
+      runCrud(`Menyimpan status ${r.name}...`, { action: 'updateResident', pin: adminPin, data: { id, name: r.name, note: encodedNote } }, (res) => {
         if (res && res.ok && res.data) {
           appData = res.data;
           saveCache(appData);
           renderDashboard();
+          showToast(`${r.name} diatur sebagai ${label}`);
+        } else {
+          saveLocalRole(id, prevRole);
+          r.note = prevNote;
+          saveCache(appData);
+          renderDashboard();
+          showToast(res ? res.error : 'Gagal menyimpan status penghuni', true);
         }
       });
     }
@@ -1089,6 +1546,7 @@
 
     function toggleResident(id) {
       if (isCrudBusy) return;
+      if (document.getElementById('editResId').value === id) cancelEditResident();
       runCrud('Mengubah status penghuni...', { action: 'toggleResident', pin: adminPin, data: { id } }, (res) => {
         if (res && res.ok) {
           appData = res.data;
@@ -1102,19 +1560,23 @@
       });
     }
 
-    function deleteResident(id, name) {
+    function deleteResident(id, btnEl) {
       if (isCrudBusy) return;
-      runCrud(`Menghapus ${name}...`, { action: 'deleteResident', pin: adminPin, data: { id } }, (res) => {
-        if (res && res.ok) {
-          if (document.getElementById('editResId').value === id) cancelEditResident();
-          appData = res.data;
-          saveCache(appData);
-          renderDashboard();
-          showToast(`Penghuni ${name} dihapus`);
-        } else {
-          loadData(true);
-          showToast(res ? res.error : 'Gagal', true);
-        }
+      const r = (appData?.residents || []).find(x => x.id === id);
+      const name = r ? r.name : id;
+      confirmDeleteInline(`res_${id}`, btnEl, `penghuni ${name}`, () => {
+        runCrud(`Menghapus ${name}...`, { action: 'deleteResident', pin: adminPin, data: { id } }, (res) => {
+          if (res && res.ok) {
+            if (document.getElementById('editResId').value === id) cancelEditResident();
+            appData = res.data;
+            saveCache(appData);
+            renderDashboard();
+            showToast(`Penghuni ${name} dihapus`);
+          } else {
+            loadData(true);
+            showToast(res ? res.error : 'Gagal', true);
+          }
+        });
       });
     }
 
@@ -1149,10 +1611,10 @@
     }
 
     function buildOrLoadRotgPiket(activeNames) {
-      const expectedTeams = activeNames.length <= 2 ? (activeNames.length > 0 ? 1 : 0) : Math.floor(activeNames.length / 2);
       const sheetRows = (appData?.piket || []).filter(p => /^WEEK\s+\d+$/i.test(String(p.week || '')));
 
-      if (sheetRows.length === expectedTeams && expectedTeams > 0) {
+      // Prioritas 1: Jika di Google Sheet sudah ada jadwal WEEK 1..N (berapa pun jumlah Week-nya, termasuk hasil + Tambah Week atau Poster 6 Week), gunakan itu
+      if (sheetRows.length > 0) {
         currentMonthlySchedules = sheetRows.map((r, i) => ({
           week: `WEEK ${i + 1}`,
           weekLabel: `WEEK ${i + 1}`,
@@ -1161,29 +1623,38 @@
           status: r.status || 'Terjadwal',
           note: r.note || '',
         }));
-        try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
+        try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: 'CUSTOM', teams: currentMonthlySchedules })); } catch (e) {}
         return currentMonthlySchedules;
       }
 
+      // Prioritas 2: Jika localStorage menyimpan jadwal kustom (hasil edit offline/lokal), gunakan itu
       try {
         const raw = localStorage.getItem(STORAGE_KEY_ROTG);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.key === activeNames.join('|') && Array.isArray(parsed.teams) && parsed.teams.length === expectedTeams) {
-            currentMonthlySchedules = parsed.teams;
+          if (parsed && Array.isArray(parsed.teams) && parsed.teams.length > 0) {
+            currentMonthlySchedules = parsed.teams.map((r, i) => ({
+              week: `WEEK ${i + 1}`,
+              weekLabel: `WEEK ${i + 1}`,
+              day: r.day || 'Minggu',
+              assignees: r.assignees || '-',
+              status: r.status || 'Terjadwal',
+              note: r.note || '',
+            }));
             return currentMonthlySchedules;
           }
         }
       } catch (e) {}
 
+      // Prioritas 3: Bagi otomatis dari penghuni aktif (2 orang/tim, jika ganjil 1 tim 3 orang)
       currentMonthlySchedules = divideIntoRotgTeams_(activeNames);
       try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
       return currentMonthlySchedules;
     }
 
     function persistMonthlyPiket(syncAction, syncData, toastMsg) {
-      const activeNames = (appData?.residents || []).filter(r => r.status === 'Aktif').map(r => r.name);
-      try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
+      if (isCrudBusy) return;
+      try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: 'CUSTOM', teams: currentMonthlySchedules })); } catch (e) {}
       if (appData) {
         appData.piket = currentMonthlySchedules.map(s => ({
           week: s.weekLabel,
@@ -1195,12 +1666,16 @@
         saveCache(appData);
       }
       renderDashboard();
-      if (toastMsg) showToast(toastMsg);
 
-      runServer('handleAction', { action: syncAction, pin: adminPin, data: syncData }, (res) => {
+      runCrud('Menyimpan jadwal piket...', { action: syncAction, pin: adminPin, data: syncData }, (res) => {
         if (res && res.ok && res.data) {
           appData = res.data;
           saveCache(appData);
+          renderDashboard();
+          if (toastMsg) showToast(toastMsg);
+        } else {
+          loadData(true);
+          showToast(res ? res.error : 'Gagal menyimpan jadwal piket ke Google Sheets', true);
         }
       });
     }
@@ -1224,12 +1699,103 @@
       );
     }
 
-    function toggleWeekDayBox(idx) {
-      document.getElementById(`weekDayBox_${idx}`)?.classList.toggle('hidden');
+    function openWeekPanel(idx, mode) {
+      const map = {
+        edit: `weekEditBox_${idx}`,
+        day: `weekDayBox_${idx}`,
+        swap: `weekSwapBox_${idx}`,
+      };
+      const targetId = map[mode];
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return;
+      const wasHidden = targetEl.classList.contains('hidden');
+      Object.values(map).forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      if (wasHidden) targetEl.classList.remove('hidden');
     }
 
-    function toggleWeekSwapBox(idx) {
-      document.getElementById(`weekSwapBox_${idx}`)?.classList.toggle('hidden');
+    function saveWeekMembers(idx) {
+      const item = currentMonthlySchedules[idx];
+      if (!item) return;
+      const raw = document.getElementById(`weekEditInput_${idx}`)?.value || '';
+      const seen = new Set();
+      const members = raw
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .filter(m => {
+          const lower = m.toLowerCase();
+          if (seen.has(lower)) return false;
+          seen.add(lower);
+          return true;
+        });
+      if (members.length === 0) return showToast('Masukkan minimal 1 nama petugas', true);
+      item.assignees = members.join(', ');
+      item.note = members.length === 3 ? 'Tim 3 orang (jumlah ganjil)' : '';
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `Anggota ${item.weekLabel} diperbarui menjadi: ${item.assignees}`
+      );
+    }
+
+    function addPiketWeek() {
+      const nextNum = currentMonthlySchedules.length + 1;
+      currentMonthlySchedules.push({
+        week: `WEEK ${nextNum}`,
+        weekLabel: `WEEK ${nextNum}`,
+        day: 'Minggu',
+        assignees: 'Petugas 1, Petugas 2',
+        status: 'Terjadwal',
+        note: 'Klik Edit Tim untuk ganti nama',
+      });
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `WEEK ${nextNum} ditambahkan! Klik "✎ Edit Tim" untuk mengisi nama.`
+      );
+    }
+
+    function deletePiketWeek(idx, btnEl) {
+      if (currentMonthlySchedules.length <= 1) return showToast('Minimal harus ada 1 Week piket', true);
+      const removed = currentMonthlySchedules[idx];
+      confirmDeleteInline(`week_${idx}`, btnEl, removed.weekLabel, () => {
+        currentMonthlySchedules.splice(idx, 1);
+        // Urutkan ulang nomor WEEK 1..N
+        currentMonthlySchedules = currentMonthlySchedules.map((s, i) => ({
+          ...s,
+          week: `WEEK ${i + 1}`,
+          weekLabel: `WEEK ${i + 1}`,
+        }));
+        persistMonthlyPiket(
+          'saveMonthlyPiket',
+          { schedules: currentMonthlySchedules },
+          `${removed.weekLabel} dihapus & urutan Week disesuaikan`
+        );
+      });
+    }
+
+    function setPosterDefaultPiket() {
+      const posterTeams = [
+        ['Azzam', 'Topan'],
+        ['Toriq', 'Firmansah'],
+        ['Achdi', 'Rafli'],
+        ['Falih', 'Dimas'],
+        ['Diki', 'Farros'],
+        ['Noviar', 'Anton'],
+      ];
+      currentMonthlySchedules = posterTeams.map((pair, i) => ({
+        week: `WEEK ${i + 1}`,
+        weekLabel: `WEEK ${i + 1}`,
+        day: 'Minggu',
+        assignees: pair.join(', '),
+        status: 'Terjadwal',
+        note: 'Sesuai Poster ROTG Mess Putra',
+      }));
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        'Jadwal Piket diatur sesuai Poster ROTG (WEEK 1 – WEEK 6)!'
+      );
     }
 
     function saveWeekDay(idx) {
@@ -1241,7 +1807,7 @@
       item.note = `Kesepakatan tim: ${newDay}`;
       persistMonthlyPiket(
         'updateWeekPiket',
-        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note },
+        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note, schedules: currentMonthlySchedules },
         `${item.weekLabel} disepakati hari ${newDay}`
       );
     }
@@ -1251,7 +1817,13 @@
       if (!item) return;
       const oldName = document.getElementById(`weekSwapOld_${idx}`)?.value;
       const newName = document.getElementById(`weekSwapNew_${idx}`)?.value;
-      if (!oldName || !newName || oldName === newName) return showToast('Pilih nama yang berbeda untuk ditukar', true);
+      if (!oldName || !newName || oldName.toLowerCase() === newName.toLowerCase()) {
+        return showToast('Pilih nama yang berbeda untuk ditukar', true);
+      }
+      const list = item.assignees.split(',').map(s => s.trim()).filter(Boolean);
+      if (list.some(m => m.toLowerCase() === newName.toLowerCase())) {
+        return showToast(`${newName} sudah ada di dalam ${item.weekLabel}`, true);
+      }
 
       // Jika newName ada di WEEK lain, tukar posisinya sekalian (swap antar-Week)
       let otherWeekLabel = '';
@@ -1267,7 +1839,6 @@
         }
       });
 
-      const list = item.assignees.split(',').map(s => s.trim()).filter(Boolean);
       const pos = list.findIndex(s => s.toLowerCase() === oldName.toLowerCase());
       if (pos === -1) return;
       list[pos] = newName;
@@ -1276,7 +1847,7 @@
 
       // Aturan #5 Poster: Setelah tukar jadwal, kabari grup agar semua tahu
       const waText = `*INFO TUKAR JADWAL PIKET MESS PUTRA*\n${oldName} (${item.weekLabel}) bertukar jadwal piket dengan ${newName}${otherWeekLabel ? ' (' + otherWeekLabel + ')' : ''}.\n\nJadwal terbaru ${item.weekLabel}: *${item.assignees}*`;
-      try { navigator.clipboard.writeText(waText); } catch (e) {}
+      copyTextSafe(waText, 'Teks tukar jadwal disalin ke WA!');
 
       persistMonthlyPiket(
         'saveMonthlyPiket',
@@ -1291,18 +1862,74 @@
       item.status = item.status === 'Selesai' ? 'Terjadwal' : 'Selesai';
       persistMonthlyPiket(
         'updateWeekPiket',
-        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note },
+        { week: item.weekLabel, day: item.day, assignees: item.assignees, status: item.status, note: item.note, schedules: currentMonthlySchedules },
         `${item.weekLabel} ditandai ${item.status}`
       );
     }
 
+    function resetAllPiketCycle() {
+      if (isCrudBusy || !currentMonthlySchedules.length) return;
+      currentMonthlySchedules = currentMonthlySchedules.map(s => ({
+        ...s,
+        status: 'Terjadwal',
+      }));
+      persistMonthlyPiket(
+        'saveMonthlyPiket',
+        { schedules: currentMonthlySchedules },
+        `Putaran baru dimulai! WEEK 1 – WEEK ${currentMonthlySchedules.length} di-reset ke Terjadwal.`
+      );
+    }
+
+    function copyPiketWa() {
+      if (!currentMonthlySchedules || currentMonthlySchedules.length === 0) {
+        return showToast('Belum ada jadwal piket untuk disalin', true);
+      }
+      const turnIdx = currentMonthlySchedules.findIndex(s => s.status !== 'Selesai');
+      const turnWeek = turnIdx !== -1 ? currentMonthlySchedules[turnIdx] : null;
+      const turnHeader = turnWeek
+        ? `🚨 *GILIRAN MINGGU INI: ${turnWeek.weekLabel} (${turnWeek.assignees})*\n\n`
+        : '';
+      const lines = currentMonthlySchedules.map((s, idx) => {
+        const icon = s.status === 'Selesai' ? '✅' : (idx === turnIdx ? '🔥' : '🗓️');
+        return `${icon} *${s.weekLabel}* (${s.day || 'Minggu'}): *${s.assignees}*`;
+      });
+      const text =
+        `*🏰 ROTG & JADWAL PIKET MESS PUTRA FORTRESS*\n` +
+        turnHeader +
+        lines.join('\n') +
+        `\n\n📌 *Aturan Singkat:*\n` +
+        `• Piket setiap hari Minggu / hari kesepakatan tim.\n` +
+        `• Boleh tukar jadwal jika sepakat & wajib kabari grup.\n` +
+        `• Selesai piket langsung kirim dokumentasi di grup.`;
+      copyTextSafe(text, 'Jadwal Piket Mess disalin ke WhatsApp!');
+    }
+
+    function changeAdminPinUI() {
+      if (isCrudBusy) return;
+      const newPin = document.getElementById('inputNewAdminPin').value.trim();
+      if (newPin.length < 4) return showToast('PIN baru minimal 4 karakter', true);
+      runCrud('Memperbarui PIN Bendahara...', { action: 'changeAdminPin', pin: adminPin, data: { newPin } }, (res) => {
+        if (res && res.ok) {
+          adminPin = newPin;
+          document.getElementById('inputNewAdminPin').value = '';
+          showToast('PIN Bendahara berhasil diperbarui!');
+        } else {
+          showToast(res ? res.error : 'Gagal mengubah PIN', true);
+        }
+      });
+    }
+
     function startEditTrx(id) {
+      if (String(id || '').toUpperCase().startsWith('IUR-')) {
+        switchTab('iuran');
+        return showToast('Kelola iuran bulanan dari tab Cek Iuran');
+      }
       const trx = (appData?.transactions || []).find(t => t.id === id);
       if (!trx) return;
       switchTab('kas');
       editingTrxId = id;
       setTrxType(trx.type);
-      document.getElementById('trxDate').value = trx.date || new Date().toISOString().slice(0, 10);
+      document.getElementById('trxDate').value = trx.date || getLocalTodayIso();
       document.getElementById('trxCategory').value = trx.category;
       document.getElementById('trxDesc').value = trx.description;
       document.getElementById('trxQty').value = trx.qty || '';
@@ -1325,26 +1952,30 @@
     function cancelEditTrx() {
       editingTrxId = null;
       document.getElementById('trxForm').reset();
-      document.getElementById('trxDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('trxDate').value = getLocalTodayIso();
       setTrxType('Pengeluaran');
       document.getElementById('editBanner').classList.add('hidden');
       document.getElementById('removeProofWrap').classList.add('hidden');
       document.getElementById('btnSubmitTrx').textContent = '+ Simpan Transaksi ke Buku Kas';
     }
 
-    function deleteTrx(id) {
+    function deleteTrx(id, btnEl) {
       if (isCrudBusy) return;
-      runCrud('Menghapus transaksi...', { action: 'deleteTransaction', pin: adminPin, data: { id } }, (res) => {
-        if (res && res.ok) {
-          if (editingTrxId === id) cancelEditTrx();
-          appData = res.data;
-          saveCache(appData);
-          renderDashboard();
-          showToast('Transaksi berhasil dihapus');
-        } else {
-          loadData(true);
-          showToast(res ? res.error : 'Gagal menghapus di server', true);
-        }
+      const trx = (appData?.transactions || []).find(t => t.id === id);
+      const label = trx ? trx.description : id;
+      confirmDeleteInline(`trx_${id}`, btnEl, `transaksi "${label}"`, () => {
+        runCrud('Menghapus transaksi...', { action: 'deleteTransaction', pin: adminPin, data: { id } }, (res) => {
+          if (res && res.ok) {
+            if (editingTrxId === id) cancelEditTrx();
+            appData = res.data;
+            saveCache(appData);
+            renderDashboard();
+            showToast('Transaksi berhasil dihapus');
+          } else {
+            loadData(true);
+            showToast(res ? res.error : 'Gagal menghapus di server', true);
+          }
+        });
       });
     }
 
@@ -1444,7 +2075,7 @@
     function copyPaymentInfo() {
       const info = appData?.summary?.paymentInfo || '';
       if (!info) return showToast('Info rekening belum diatur', true);
-      navigator.clipboard.writeText(info).then(() => showToast('Nomor rekening disalin!'));
+      copyTextSafe(info, 'Nomor rekening disalin!');
     }
 
     function updatePaymentInfo() {
@@ -1477,25 +2108,105 @@
       });
     }
 
-    function markPaid(residentId, residentName) {
-      if (isCrudBusy) return;
-      const monthYear = document.getElementById('monthFilter').value;
-      const amount = Number(appData?.summary?.duesAmount || 80000);
-      runCrud(`Mencatat lunas ${residentName}...`, { action: 'markDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear, amount } }, (res) => {
-        if (res && res.ok) {
-          appData = res.data;
-          saveCache(appData);
-          renderDashboard();
-          showToast(`Iuran ${residentName} tercatat Lunas!`);
-        } else {
-          loadData(true);
-          showToast(res ? res.error : 'Gagal', true);
-        }
-      });
+    function toggleDuesPayBox(id) {
+      const target = document.getElementById(`duesPayBox_${id}`);
+      if (!target) return;
+      const wasHidden = target.classList.contains('hidden');
+      document.querySelectorAll('[id^="duesPayBox_"]').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('[id^="resActionBox_"]').forEach(el => el.classList.add('hidden'));
+      if (wasHidden) target.classList.remove('hidden');
     }
 
-    function unmarkPaid(residentId, residentName) {
+    async function submitResidentProof(residentId) {
       if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === residentId);
+      const residentName = r ? r.name : residentId;
+      const monthYear = document.getElementById('monthFilter').value;
+      const paidAt = document.getElementById(`duesDate_${residentId}`)?.value || getLocalTodayIso();
+      const fileInput = document.getElementById(`duesProof_${residentId}`);
+      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      if (!file) {
+        return showToast('Pilih foto screenshot bukti transfer terlebih dahulu!', true);
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        return showToast('Ukuran foto maksimal 15 MB', true);
+      }
+      try {
+        setCrudBusy(true, `Mengompres bukti transfer ${residentName}...`);
+        const proof = await compressImage(file);
+        setCrudBusy(false);
+
+        runCrud(
+          `Mengirim bukti transfer ${residentName} ke Bendahara...`,
+          { action: 'submitDuesProof', data: { residentId, monthYear, paidAt, proof } },
+          (res) => {
+            if (res && res.ok) {
+              appData = res.data;
+              saveCache(appData);
+              renderDashboard();
+              showToast(`Bukti transfer ${residentName} (tgl ${fmtShortDate(paidAt)}) terkirim!`);
+            } else {
+              showToast(res ? res.error : 'Gagal mengirim bukti transfer', true);
+            }
+          }
+        );
+      } catch (err) {
+        setCrudBusy(false);
+        showToast('Gagal memproses foto: ' + (err.message || err), true);
+      }
+    }
+
+    async function markPaid(residentId, onlyAttachProof = false) {
+      if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === residentId);
+      const residentName = r ? r.name : residentId;
+      const monthYear = document.getElementById('monthFilter').value;
+      const amount = Number(appData?.summary?.duesAmount || 80000);
+      const dueRec = (appData?.dues || []).find(d => d.residentId === residentId && d.month === monthYear);
+      const paidAtInput = document.getElementById(`duesDate_${residentId}`)?.value;
+      const paidAt = paidAtInput || (dueRec && dueRec.paidAt) || getLocalTodayIso();
+
+      try {
+        const fileInput = document.getElementById(`duesProof_${residentId}`);
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+        if (onlyAttachProof && !file) {
+          return showToast('Pilih foto bukti transfer terlebih dahulu', true);
+        }
+        let proof = null;
+        if (file) {
+          if (file.size > 15 * 1024 * 1024) {
+            return showToast('Ukuran foto bukti maksimal 15 MB', true);
+          }
+          setCrudBusy(true, `Mengompres bukti transfer ${residentName}...`);
+          proof = await compressImage(file);
+          setCrudBusy(false);
+        }
+
+        runCrud(
+          proof ? `Mengunggah bukti & mencatat lunas ${residentName}...` : `Mencatat lunas ${residentName}...`,
+          { action: 'markDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear, amount, paidAt, proof, onlyAttachProof } },
+          (res) => {
+            if (res && res.ok) {
+              appData = res.data;
+              saveCache(appData);
+              renderDashboard();
+              showToast(onlyAttachProof ? `Bukti transfer ${residentName} berhasil ditambahkan!` : `Iuran ${residentName} tercatat Lunas (tgl ${fmtShortDate(paidAt)})!`);
+            } else {
+              loadData(true);
+              showToast(res ? res.error : 'Gagal', true);
+            }
+          }
+        );
+      } catch (err) {
+        setCrudBusy(false);
+        showToast('Gagal memproses foto bukti: ' + (err.message || err), true);
+      }
+    }
+
+    function unmarkPaid(residentId) {
+      if (isCrudBusy) return;
+      const r = (appData?.residents || []).find(x => x.id === residentId);
+      const residentName = r ? r.name : residentId;
       const monthYear = document.getElementById('monthFilter').value;
       runCrud(`Membatalkan lunas ${residentName}...`, { action: 'unmarkDuesPaid', pin: adminPin, data: { residentId, residentName, monthYear } }, (res) => {
         if (res && res.ok) {
@@ -1518,9 +2229,9 @@
         .filter(r => !(appData?.dues || []).find(d => d.residentId === r.id && d.month === month && d.status === 'Lunas'));
       const payInfo = appData?.summary?.paymentInfo || '-';
       const text = `*REKAP IURAN MES FORTRESS (${fmtMonthIndo(month)})*\nBelum bayar (${unpaid.length} orang):\n` +
-        unpaid.map((r, i) => `${i + 1}. ${r.name} (${fmtRp(amount)})`).join('\n') +
+        (unpaid.length > 0 ? unpaid.map((r, i) => `${i + 1}. ${r.name} (${fmtRp(amount)})`).join('\n') : '🎉 Semua penghuni wajib iuran sudah lunas!') +
         `\n\nTransfer ke:\n${payInfo}\nMohon segera dilunasi sebelum tgl 30 ya. Terima kasih!`;
-      navigator.clipboard.writeText(text).then(() => showToast('Pesan tagihan WA disalin!'));
+      copyTextSafe(text, 'Pesan tagihan WA disalin!');
     }
 
     function sanitizeCsvCell(val) {
@@ -1553,13 +2264,17 @@
         t.nominal,
         t.runningBalance,
       ]));
-      const csv = rows.map(r => r.join(',')).join('\n');
+      const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       const suffix = filterMonth === 'ALL' ? 'semua-bulan' : filterMonth;
       a.download = `kas-fortmess-${suffix}.csv`;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     window.onload = init;
