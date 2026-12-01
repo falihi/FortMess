@@ -279,11 +279,12 @@ function doGet(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
   const initialDataJson = JSON.stringify(getDashboardData());
+  const initialDataB64 = Utilities.base64Encode(Utilities.newBlob(initialDataJson, 'application/json').getBytes());
+  const serviceUrl = String(ScriptApp.getService().getUrl() || '');
   const rawHtml = HtmlService.createHtmlOutputFromFile('index').getContent();
-  const injectedHtml = rawHtml.replace(
-    'window.__INITIAL_DATA__ = null;',
-    () => `window.__INITIAL_DATA__ = ${initialDataJson};\nwindow.__EXEC_URL__ = ${JSON.stringify(ScriptApp.getService().getUrl() || '')};`
-  );
+  const injectedHtml = rawHtml
+    .replace('__FORTMESS_INIT_B64__', () => initialDataB64)
+    .replace('__FORTMESS_EXEC_URL__', () => serviceUrl.replace(/"/g, '&quot;'));
   return HtmlService.createHtmlOutput(injectedHtml)
     .setTitle('FortMess — Kas & Iuran Mes Putra Fortress')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

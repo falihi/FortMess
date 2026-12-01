@@ -11,7 +11,7 @@
     .tabular-nums { font-variant-numeric: tabular-nums; }
   </style>
 </head>
-<body class="bg-[#f7f6f2] text-stone-800 min-h-screen antialiased pb-12">
+<body data-init="__FORTMESS_INIT_B64__" data-exec-url="__FORTMESS_EXEC_URL__" class="bg-[#f7f6f2] text-stone-800 min-h-screen antialiased pb-12">
   <div class="max-w-4xl mx-auto p-3.5 sm:p-6 space-y-5">
 
     <!-- Header Ramah Orang Awam -->
@@ -82,7 +82,7 @@
     <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white transition"></div>
 
     <!-- Modal Popup Foto Nota (Buka Langsung di Web Tanpa Pindah ke App Google Drive / Tanpa Pilih Akun di HP) -->
-    <div id="proofModal" onclick="closeProofModal(event)" class="hidden fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div id="proofModal" onclick="closeProofModal(event)" class="hidden fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-xs items-center justify-center p-3 sm:p-6">
       <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-stone-200 flex flex-col max-h-[90vh]">
         <div class="px-4 py-3.5 bg-stone-900 text-white flex items-center justify-between gap-2">
           <div class="min-w-0">
@@ -436,9 +436,7 @@
 
   <script>
     window.__INITIAL_DATA__ = null;
-    // Fallback untuk file HTML yang dibuka langsung (file:///). Saat lewat Apps Script,
-    // URL ini diisi otomatis oleh doGet() sesuai deployment yang aktif.
-    const DEFAULT_EXEC_URL = ['https:', '', 'script.google.com/macros/s/AKfycbzE1Pq_lLe2t7qEVnG7x-60NLXfhYlm866uZaxMFts0afJtWGFuSYitJ6ppsfvaeIlCYA/exec'].join('/');
+    const DEFAULT_EXEC_URL = ['https:', '', 'script.google.com/macros/s/AKfycbxbAVzc20kBkzn8vvOSg473YfHZmHgCbboxso4KafkwQeCJC1NCfxt-_duJOI_p1JQlHA/exec'].join('/');
     let appData = null;
     let adminPin = null;
     let editingTrxId = null;
@@ -557,8 +555,34 @@
       );
     }
 
+    function decodeInitialDataB64_() {
+      if (window.__INITIAL_DATA__) return window.__INITIAL_DATA__;
+      try {
+        const rawB64 = (document.body && document.body.getAttribute('data-init')) || '';
+        if (!rawB64 || rawB64.indexOf('FORTMESS_INIT_B64') !== -1) return null;
+        const bin = atob(rawB64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const jsonStr = typeof TextDecoder !== 'undefined'
+          ? new TextDecoder('utf-8').decode(bytes)
+          : decodeURIComponent(Array.from(bytes).map(b => '%' + ('0' + b.toString(16)).slice(-2)).join(''));
+        const parsed = JSON.parse(jsonStr);
+        window.__INITIAL_DATA__ = parsed;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function getExecUrl() {
-      return window.__EXEC_URL__ || localStorage.getItem('FORTMESS_EXEC_URL') || DEFAULT_EXEC_URL;
+      const attrUrl = (document.body && document.body.getAttribute('data-exec-url')) || '';
+      if (attrUrl && attrUrl.indexOf('FORTMESS_EXEC_URL') === -1) return attrUrl;
+      if (window.__EXEC_URL__) return window.__EXEC_URL__;
+      try {
+        const saved = localStorage.getItem('FORTMESS_EXEC_URL');
+        if (saved) return saved;
+      } catch (e) {}
+      return DEFAULT_EXEC_URL;
     }
 
     function runServer(methodName, payload, onSuccess, onError) {
@@ -571,49 +595,70 @@
       const fail = (err) => {
         if (settled) return;
         settled = true;
-        if (onError) onError(err);
-        else showToast('Error: ' + (err.message || err), true);
+        const msg = (err && err.message) ? err.message : String(err || 'Gagal terhubung ke server');
+        if (onError) onError(err || new Error(msg));
+        else showToast('Error: ' + msg, true);
       };
 
-      const url = getExecUrl();
       const isGet = methodName === 'getDashboardData';
-      const target = isGet ? (url + '?action=data&t=' + Date.now()) : url;
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
-      const opts = isGet
-        ? { method: 'GET', redirect: 'follow', credentials: 'omit', signal: controller ? controller.signal : undefined }
-        : {
-            method: 'POST',
-            redirect: 'follow',
-            credentials: 'omit',
-            signal: controller ? controller.signal : undefined,
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload),
-          };
+      const hasGasRunner = typeof google !== 'undefined' && google.script && google.script.run;
 
-      fetch(target, opts)
-        .then(r => {
-          if (timer) clearTimeout(timer);
-          return r.json();
-        })
-        .then(done)
-        .catch((fetchErr) => {
-          if (timer) clearTimeout(timer);
-          if (typeof google !== 'undefined' && google.script && google.script.run) {
-            const runner = google.script.run
-              .withSuccessHandler(done)
-              .withFailureHandler(fail);
-            if (isGet) runner.getDashboardData();
-            else runner.handleAction(payload);
-          } else {
-            fail(fetchErr);
-          }
-        });
+      const callViaFetch = (fallbackErr) => {
+        if (settled) return;
+        const url = getExecUrl();
+        if (!url || url.slice(-4) === '/dev') {
+          fail(fallbackErr || new Error('URL deployment belum tersedia'));
+          return;
+        }
+        const target = isGet ? (url + '?action=data&t=' + Date.now()) : url;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        const opts = isGet
+          ? { method: 'GET', redirect: 'follow', credentials: 'omit', signal: controller ? controller.signal : undefined }
+          : {
+              method: 'POST',
+              redirect: 'follow',
+              credentials: 'omit',
+              signal: controller ? controller.signal : undefined,
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload),
+            };
+
+        fetch(target, opts)
+          .then(r => {
+            if (timer) clearTimeout(timer);
+            return r.json();
+          })
+          .then(done)
+          .catch((fetchErr) => {
+            if (timer) clearTimeout(timer);
+            fail(fallbackErr || fetchErr);
+          });
+      };
+
+      if (hasGasRunner) {
+        const gasTimer = setTimeout(() => {
+          callViaFetch(new Error('Koneksi Apps Script lambat, mencoba jalur cadangan...'));
+        }, 10000);
+        const runner = google.script.run
+          .withSuccessHandler((res) => {
+            clearTimeout(gasTimer);
+            done(res);
+          })
+          .withFailureHandler((gasErr) => {
+            clearTimeout(gasTimer);
+            callViaFetch(gasErr);
+          });
+        if (isGet) runner.getDashboardData();
+        else runner.handleAction(payload);
+      } else {
+        callViaFetch(null);
+      }
     }
 
     const fmtRp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     const escHtml = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    const escJsAttr = (s) => escHtml(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    const escJsAttr = (s) => escHtml(String(s || '').split('\\').join('\\\\').split("'").join("\\'"));
     function getLocalTodayIso() {
       const d = new Date();
       const yyyy = d.getFullYear();
@@ -655,8 +700,6 @@
     };
     const getDriveThumb = (url, size = 120) => {
       const id = getDriveFileId(url);
-      // Hindari literal "https://" di inline script karena HtmlService GAS
-      // dapat memotongnya saat menyajikan HTML sebagai Web App.
       return id ? ['https:', '', 'lh3.googleusercontent.com/d', `${id}=w${size}`].join('/') : '';
     };
 
@@ -672,11 +715,11 @@
 
       titleEl.textContent = titleText || 'Bukti Nota Kas';
       modal.classList.remove('hidden');
+      modal.classList.add('flex');
       loadingEl.classList.remove('hidden');
       imgEl.classList.add('hidden');
       errEl.classList.add('hidden');
 
-      // Strategi 1: Muat langsung via CDN lh3.googleusercontent.com (Bebas Pilih Akun di HP & Cepat)
       const directCdnUrl = getDriveThumb(proofUrl, 1200);
       const altThumbUrl = ['https:', '', 'drive.google.com/thumbnail?id=' + fileId + '&sz=w1200'].join('/');
       let triedAltThumb = false;
@@ -686,49 +729,51 @@
         imgEl.classList.remove('hidden');
       };
       imgEl.onerror = () => {
-        // Strategi 2 (Kelsey Hightower Multi-CDN Fallback): Coba endpoint thumbnail Google Drive sebelum Base64 proxy
         if (!triedAltThumb) {
           triedAltThumb = true;
           imgEl.src = altThumbUrl;
           return;
         }
-        // Strategi 3 (Fallback Server): Ambil Base64 langsung dari backend Apps Script (?action=proof&id=...)
-        const execUrl = getExecUrl();
-        fetch(`${execUrl}?action=proof&id=${encodeURIComponent(fileId)}`, { method: 'GET', redirect: 'follow', credentials: 'omit' })
-          .then(r => r.json())
-          .then(res => {
-            if (res && res.ok && res.dataUrl) {
-              imgEl.onerror = null;
-              imgEl.src = res.dataUrl;
-            } else {
-              throw new Error((res && res.error) || 'Foto tidak dapat dimuat');
-            }
-          })
-          .catch(() => {
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-              google.script.run
-                .withSuccessHandler((res) => {
-                  if (res && res.ok && res.dataUrl) {
-                    imgEl.onerror = null;
-                    imgEl.src = res.dataUrl;
-                  } else {
-                    loadingEl.classList.add('hidden');
-                    errEl.textContent = 'Gagal memuat gambar nota.';
-                    errEl.classList.remove('hidden');
-                  }
-                })
-                .withFailureHandler(() => {
-                  loadingEl.classList.add('hidden');
-                  errEl.textContent = 'Gagal memuat gambar nota.';
-                  errEl.classList.remove('hidden');
-                })
-                .getProofImage(fileId);
-            } else {
+        const fallbackFetchProof = () => {
+          const execUrl = getExecUrl();
+          if (!execUrl || execUrl.slice(-4) === '/dev') {
+            loadingEl.classList.add('hidden');
+            errEl.textContent = 'Gagal memuat gambar nota.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          fetch(`${execUrl}?action=proof&id=${encodeURIComponent(fileId)}`, { method: 'GET', redirect: 'follow', credentials: 'omit' })
+            .then(r => r.json())
+            .then(res => {
+              if (res && res.ok && res.dataUrl) {
+                imgEl.onerror = null;
+                imgEl.src = res.dataUrl;
+              } else {
+                throw new Error((res && res.error) || 'Foto tidak dapat dimuat');
+              }
+            })
+            .catch(() => {
               loadingEl.classList.add('hidden');
               errEl.textContent = 'Gagal memuat gambar nota.';
               errEl.classList.remove('hidden');
-            }
-          });
+            });
+        };
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler((res) => {
+              if (res && res.ok && res.dataUrl) {
+                imgEl.onerror = null;
+                imgEl.src = res.dataUrl;
+              } else {
+                fallbackFetchProof();
+              }
+            })
+            .withFailureHandler(() => fallbackFetchProof())
+            .getProofImage(fileId);
+        } else {
+          fallbackFetchProof();
+        }
       };
       imgEl.src = directCdnUrl;
     }
@@ -737,6 +782,7 @@
       if (ev && ev.target && ev.target.id !== 'proofModal') return;
       const modal = document.getElementById('proofModal');
       const imgEl = document.getElementById('proofModalImg');
+      modal.classList.remove('flex');
       modal.classList.add('hidden');
       imgEl.onload = null;
       imgEl.onerror = null;
@@ -889,10 +935,16 @@
       document.getElementById('monthFilter').value = todayIso.slice(0, 7);
       document.getElementById('trxDate').value = todayIso;
       setTrxType('Pengeluaran');
-      if (window.__INITIAL_DATA__) {
-        appData = window.__INITIAL_DATA__;
+      const initial = decodeInitialDataB64_();
+      if (initial) {
+        appData = initial;
         saveCache(appData);
-        document.getElementById('loadingState').classList.add('hidden');
+        if (initial.error) {
+          document.getElementById('loadingState').classList.remove('hidden');
+          document.getElementById('loadingText').textContent = '⚠️ ' + initial.error;
+        } else {
+          document.getElementById('loadingState').classList.add('hidden');
+        }
         renderDashboard();
       } else {
         try {
@@ -970,7 +1022,6 @@
         months.map(m => `<option value="${m}">${fmtMonthIndo(m)}</option>`).join('');
       ledgerFilterEl.value = months.includes(currentLedgerFilter) ? currentLedgerFilter : 'ALL';
 
-      // Hitung Iuran Bulan Terpilih & Proyeksi Saldo (Magang Bebas Iuran tidak dihitung sebagai penunggak)
       const monthFilterInput = document.getElementById('monthFilter');
       if (!monthFilterInput.value) {
         monthFilterInput.value = getLocalTodayIso().slice(0, 7);
@@ -1003,7 +1054,6 @@
         badgeHealth.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200';
       }
 
-      // Progress Bar Iuran
       const pct = billableResidentsList.length > 0 ? Math.round((paidCount / billableResidentsList.length) * 100) : 100;
       document.getElementById('duesProgressLabel').textContent =
         `${paidCount} dari ${billableResidentsList.length} Penghuni Wajib Iuran Sudah Lunas (${pct}%)${freeMagangCount > 0 ? ` • ${freeMagangCount} Magang Bebas Iuran` : ''}`;
@@ -1017,7 +1067,6 @@
         document.getElementById('thLedgerAction').classList.remove('hidden');
       }
 
-      // Hitung running balance kronologis berdasarkan Tanggal (agar transaksi susulan/backdate tidak mengacaukan urutan saldo)
       const chronological = [...transactions]
         .reverse()
         .map((t, idx) => ({ ...t, _origOrder: idx }))
@@ -1039,7 +1088,6 @@
           )
         : monthFilteredTrx;
 
-      // Ringkasan Masuk/Keluar periode terpilih & Patrick Collison Category Breakdown Bar
       let periodIn = 0, periodOut = 0;
       const catTotals = {};
       filteredTrx.forEach(t => {
@@ -1111,7 +1159,6 @@
       const colSpan = adminPin ? 6 : 5;
       document.getElementById('ledgerList').innerHTML = trxHtml || `<tr><td colspan="${colSpan}" class="py-10 text-center text-stone-400 text-xs">${searchQ ? `Tidak ditemukan transaksi dengan kata kunci "${escHtml(searchQ)}".` : 'Belum ada catatan transaksi pada bulan ini.'}</td></tr>`;
 
-      // Daftar Penghuni (Steve Krug 1-Click Filter Pills + Patrick Collison Self-Service Upload + Kelsey Hightower Bukti Susulan)
       const baseVisibleRes = adminPin ? residents : activeResidentsList;
       const pendingCount = billableResidentsList.filter(r => dues.find(d => d.residentId === r.id && d.month === selectedMonth && d.status === 'Menunggu Verifikasi')).length;
       const pillLabels = {
@@ -1216,7 +1263,6 @@
             </div>
 
             ${(isAktif && meta.mustPay && (!paid || (paid && !duesProofUrl && adminPin))) ? `
-              <!-- Laci Upload Bukti & Tanggal Transfer Iuran -->
               <div id="duesPayBox_${escHtml(r.id)}" class="hidden mt-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
                 <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2">
                   <div class="sm:col-span-4">
@@ -1229,7 +1275,7 @@
                         ? (paid ? `📸 Susulkan Foto Bukti Transfer ${escHtml(r.name)}:` : `📸 Foto Bukti Transfer ${escHtml(r.name)} (Opsional jika tunai):`)
                         : `📤 Foto Screenshot Bukti Transfer ${escHtml(r.name)} (${fmtRp(duesAmount)}):`}
                     </label>
-                    <input id="duesProof_${escHtml(r.id)}" type="file" accept="image/*" class="w-full text-xs text-stone-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-300 file:text-xs file:font-bold file:bg-white file:text-emerald-900 hover:file:bg-emerald-50" />
+                    <input id="duesProof_${escHtml(r.id)}" type="file" accept="image/jpeg,image/png,image/webp,image/heic" class="w-full text-xs text-stone-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-300 file:text-xs file:font-bold file:bg-white file:text-emerald-900 hover:file:bg-emerald-50" />
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -1264,7 +1310,6 @@
       }).join('');
       document.getElementById('residentsList').innerHTML = resHtml || `<p class="py-8 text-center text-stone-400 text-xs">${currentResidentFilter !== 'ALL' ? 'Tidak ada penghuni pada filter ini.' : 'Belum ada daftar penghuni aktif.'}</p>`;
 
-      // ==================== RENDER ROTG & JADWAL PIKET (WEEK 1 .. WEEK N, 2 ORANG/TIM, GANJIL 1 TIM 3 ORANG) ====================
       const activeNames = activeResidentsList.map(r => r.name);
       const schedules = buildOrLoadRotgPiket(activeNames);
       const totalWeeks = schedules.length;
@@ -1288,7 +1333,6 @@
       document.getElementById('piketFooterText').textContent =
         `🔄 JADWAL BERPUTAR DARI WEEK 1 SAMPAI WEEK ${totalWeeks}, LALU REPEAT LAGI.`;
 
-      // James Clear Habit Rotation: Tandai otomatis WEEK pertama yang belum selesai sebagai "🔥 GILIRAN MINGGU INI"
       const currentTurnIdx = schedules.findIndex(s => s.status !== 'Selesai');
       const allWeeksDone = schedules.length > 0 && currentTurnIdx === -1;
 
@@ -1306,13 +1350,11 @@
         return `
           <div class="rounded-2xl border ${isCurrentTurn ? 'border-amber-400 ring-2 ring-amber-300/60 bg-white' : (isDone ? 'border-emerald-300 bg-emerald-50/30' : 'border-stone-200 bg-white')} shadow-sm overflow-hidden transition">
             <div class="flex flex-col sm:flex-row sm:items-stretch">
-              <!-- Badge WEEK X Emas seperti Poster -->
               <div class="bg-gradient-to-b ${isCurrentTurn ? 'from-amber-400 to-amber-600' : 'from-amber-300 to-amber-500'} text-stone-950 px-4 py-2.5 sm:w-24 flex sm:flex-col items-center justify-between sm:justify-center shrink-0">
                 <span class="text-[10px] font-extrabold tracking-widest uppercase">WEEK</span>
                 <span class="text-xl sm:text-2xl font-black leading-none">${idx + 1}</span>
               </div>
 
-              <!-- Nama Petugas Tim & Kontrol -->
               <div class="flex-1 p-3 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                   ${membersGridHtml}
@@ -1338,7 +1380,6 @@
                   </div>
                 </div>
 
-                <!-- Inline Edit / Ganti Nama Petugas Tim & Hapus Week -->
                 <div id="weekEditBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 space-y-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold text-stone-600">Anggota WEEK ${idx + 1} (pisahkan koma):</span>
@@ -1348,14 +1389,12 @@
                   </div>
                 </div>
 
-                <!-- Inline Ganti Hari Kesepakatan Tim (Aturan #1) -->
                 <div id="weekDayBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
                   <span class="text-xs font-semibold text-stone-600">Hari piket WEEK ${idx + 1}:</span>
                   <input id="weekDayInput_${idx}" type="text" value="${escHtml(item.day || 'Minggu')}" placeholder="Minggu / Sabtu / Jumat Malam" class="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs rounded-lg border border-stone-300 bg-white" />
                   <button type="button" onclick="saveWeekDay(${idx})" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-stone-900 text-white">Simpan Hari</button>
                 </div>
 
-                <!-- Inline Tukar Jadwal & Kabari Grup (Aturan #4 & #5) -->
                 <div id="weekSwapBox_${idx}" class="hidden p-2.5 rounded-xl bg-stone-50 border border-stone-200/90 flex flex-wrap items-center gap-2">
                   <span class="text-xs font-semibold text-stone-600">Tukar:</span>
                   <select id="weekSwapOld_${idx}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 bg-white">
@@ -1587,7 +1626,6 @@
       });
     }
 
-    // ==================== LOGIKA ROTG & JADWAL PIKET (2 ORANG/TIM, JIKA GANJIL 1 TIM 3 ORANG, REPEAT WEEK 1..N) ====================
     let currentMonthlySchedules = [];
     const STORAGE_KEY_ROTG = 'FORTMESS_ROTG_PIKET_V2';
 
@@ -1601,7 +1639,6 @@
       const teams = [];
       let cursor = 0;
       for (let i = 0; i < numTeams; i++) {
-        // Aturan #2 Poster: Setiap minggu bertugas 2 orang. Jika jumlah penghuni ganjil, satu tim berisi 3 orang.
         const count = (i === numTeams - 1) ? (n - cursor) : 2;
         const members = namesList.slice(cursor, cursor + count);
         cursor += count;
@@ -1620,7 +1657,6 @@
     function buildOrLoadRotgPiket(activeNames) {
       const sheetRows = (appData?.piket || []).filter(p => /^WEEK\s+\d+$/i.test(String(p.week || '')));
 
-      // Prioritas 1: Jika di Google Sheet sudah ada jadwal WEEK 1..N (berapa pun jumlah Week-nya, termasuk hasil + Tambah Week atau Poster 6 Week), gunakan itu
       if (sheetRows.length > 0) {
         currentMonthlySchedules = sheetRows.map((r, i) => ({
           week: `WEEK ${i + 1}`,
@@ -1634,7 +1670,6 @@
         return currentMonthlySchedules;
       }
 
-      // Prioritas 2: Jika localStorage menyimpan jadwal kustom (hasil edit offline/lokal), gunakan itu
       try {
         const raw = localStorage.getItem(STORAGE_KEY_ROTG);
         if (raw) {
@@ -1653,7 +1688,6 @@
         }
       } catch (e) {}
 
-      // Prioritas 3: Bagi otomatis dari penghuni aktif (2 orang/tim, jika ganjil 1 tim 3 orang)
       currentMonthlySchedules = divideIntoRotgTeams_(activeNames);
       try { localStorage.setItem(STORAGE_KEY_ROTG, JSON.stringify({ key: activeNames.join('|'), teams: currentMonthlySchedules })); } catch (e) {}
       return currentMonthlySchedules;
@@ -1767,7 +1801,6 @@
       const removed = currentMonthlySchedules[idx];
       confirmDeleteInline(`week_${idx}`, btnEl, removed.weekLabel, () => {
         currentMonthlySchedules.splice(idx, 1);
-        // Urutkan ulang nomor WEEK 1..N
         currentMonthlySchedules = currentMonthlySchedules.map((s, i) => ({
           ...s,
           week: `WEEK ${i + 1}`,
@@ -1832,7 +1865,6 @@
         return showToast(`${newName} sudah ada di dalam ${item.weekLabel}`, true);
       }
 
-      // Jika newName ada di WEEK lain, tukar posisinya sekalian (swap antar-Week)
       let otherWeekLabel = '';
       currentMonthlySchedules.forEach((sched, sIdx) => {
         if (sIdx === idx) return;
@@ -1852,7 +1884,6 @@
       item.assignees = list.join(', ');
       item.note = `Tukar jadwal: ${oldName} ⇄ ${newName}`;
 
-      // Aturan #5 Poster: Setelah tukar jadwal, kabari grup agar semua tahu
       const waText = `*INFO TUKAR JADWAL PIKET MESS PUTRA*\n${oldName} (${item.weekLabel}) bertukar jadwal piket dengan ${newName}${otherWeekLabel ? ' (' + otherWeekLabel + ')' : ''}.\n\nJadwal terbaru ${item.weekLabel}: *${item.assignees}*`;
       copyTextSafe(waText, 'Teks tukar jadwal disalin ke WA!');
 
@@ -2284,11 +2315,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', init);
-    } else {
-      init();
-    }
+    init();
   </script>
 </body>
 </html>
