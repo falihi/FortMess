@@ -578,20 +578,27 @@
       const url = getExecUrl();
       const isGet = methodName === 'getDashboardData';
       const target = isGet ? (url + '?action=data&t=' + Date.now()) : url;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
       const opts = isGet
-        ? { method: 'GET', redirect: 'follow', credentials: 'omit' }
+        ? { method: 'GET', redirect: 'follow', credentials: 'omit', signal: controller ? controller.signal : undefined }
         : {
             method: 'POST',
             redirect: 'follow',
             credentials: 'omit',
+            signal: controller ? controller.signal : undefined,
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload),
           };
 
       fetch(target, opts)
-        .then(r => r.json())
+        .then(r => {
+          if (timer) clearTimeout(timer);
+          return r.json();
+        })
         .then(done)
         .catch((fetchErr) => {
+          if (timer) clearTimeout(timer);
           if (typeof google !== 'undefined' && google.script && google.script.run) {
             const runner = google.script.run
               .withSuccessHandler(done)
